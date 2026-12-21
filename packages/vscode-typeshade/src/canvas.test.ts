@@ -147,7 +147,7 @@ export function fullscreen(i: builtin<"vertex_index">): VsOut {
       '"use typeshade"\nexport const v = vertex((i: builtin<"vertex_index">): vec4 => vec4(0.))\n';
     const text = `${call}${FRAGMENT_ONLY.replace('"use typeshade"\n', '')}`;
     expect(composeSource(text)).toEqual({ text, at: 0, lines: 0 });
-    const result = compile(text, { filename: 'v.shade.ts' });
+    const result = compile(text, { fileName: 'v.shade.ts' });
     expect(result.diagnostics.map((d) => d.code)).toContain('TS8028');
     expect(result.diagnostics.map((d) => d.message).join('\n')).not.toContain('VsOut');
   });
@@ -156,13 +156,13 @@ export function fullscreen(i: builtin<"vertex_index">): VsOut {
     const text =
       '"use typeshade"\nexport const main = fragment((uv: location<0, vec2>): vec4 => vec4(uv, 0., 1.))\n';
     expect(composeSource(text).lines).toBeGreaterThan(0);
-    const diagnostics = compile(composeSource(text).text, { filename: 'f.shade.ts' }).diagnostics;
+    const diagnostics = compile(composeSource(text).text, { fileName: 'f.shade.ts' }).diagnostics;
     expect(diagnostics.map((d) => d.code)).toEqual(['TS8028']);
   });
 
   it('compiles the prelude behind a fragment program alone', () => {
     const composed = composeSource(FRAGMENT_ONLY);
-    const result = compile(composed.text, { filename: 'f.shade.ts' });
+    const result = compile(composed.text, { fileName: 'f.shade.ts' });
     expect(result.diagnostics).toEqual([]);
   });
 

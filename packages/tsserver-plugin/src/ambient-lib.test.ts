@@ -79,8 +79,8 @@ describe('references of an ambient name with the declaration included (compiler 
     const at = SOURCE.indexOf('f32');
     const flat = (service.findReferences(FILE, at) ?? []).flatMap((group) => group.references);
     const entries = service.getReferencesAtPosition(FILE, at) ?? [];
-    expect(entries.map((e) => [e.fileName, e.textSpan.start, e.isDefinition])).toEqual(
-      flat.map((e) => [e.fileName, e.textSpan.start, e.isDefinition]),
+    expect(entries.map((e) => [e.fileName, e.textSpan.start, e.isWriteAccess])).toEqual(
+      flat.map((e) => [e.fileName, e.textSpan.start, e.isWriteAccess]),
     );
   });
 });
