@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path';
 export const CLEAN = `"use typeshade"
 
 class Color {
-  @location(0) color: vec4
+  color: location<0, vec4>
 }
 
 export function tint(x: f32): f32 {
@@ -54,7 +54,7 @@ declare const camera: uniform<Camera>
 declare const pixels: storage<array<f32>, "read_write">
 
 @compute([64, 1, 1])
-export function paint(@builtin("global_invocation_id") gid: vec3u) {
+export function paint(gid: builtin<"global_invocation_id">) {
   const i = gid.x
   pixels[i] = pixels[i] * camera.scale + camera.offset.x
 }
@@ -64,7 +64,7 @@ export function paint(@builtin("global_invocation_id") gid: vec3u) {
  *  invocation, and `console.warn` on line 7 only past `gid.x` 1. */
 export const LOGGING = `"use typeshade"
 @compute([4])
-export function main(@builtin("global_invocation_id") gid: vec3u): void {
+export function main(gid: builtin<"global_invocation_id">): void {
   const x = f32(gid.x) * 1.5
   console.log("i =", gid.x, x)
   if (gid.x > 1) {
@@ -99,13 +99,13 @@ class Tint {
 }
 
 class Out {
-  @location(0) color: vec4
+  color: location<0, vec4>
 }
 
 declare const tint: uniform<Tint>
 
 @fragment
-export function fs(@builtin("position") pos: vec4): Out {
+export function fs(pos: builtin<"position">): Out {
   const u = pos.x / 100.5
   const v = pos.y / 101.
   return { color: vec4(u, v, 0., 1.) * tint.gain }
@@ -122,28 +122,35 @@ export function half(): f32 {
 }
 `;
 
-/** Parameters that name the caller's place (the compiler's change 0040): `swap` takes two
- *  `@inout` on line 3, `add` an `@out` on line 9, and `demo` hands each an unmarked variable,
- *  `s` with no value yet (change 0043). `demo` returns 2 + 3 = 5. */
+/** A function that writes the object its caller passes, with no mark on either side (the
+ *  compiler's change 0142): `swap` takes a `Pair` on line 8 and exchanges its fields. `add`
+ *  gives its value back, and `demo` assigns it to `s`, which has no value before (change 0043).
+ *  `demo` returns 2 + 3 = 5. */
 export const REFERENCES = `"use typeshade"
 
-function swap(@inout a: f32, @inout b: f32): void {
-  const t = a
-  a = b
-  b = t
+class Pair {
+  a: f32
+  b: f32
 }
 
-function add(a: f32, b: f32, @out c: f32): void {
-  c = a + b
+function swap(p: Pair): void {
+  const t = p.a
+  p.a = p.b
+  p.b = t
+}
+
+function add(a: f32, b: f32): f32 {
+  return a + b
 }
 
 export function demo(): f32 {
-  let x: f32 = 1.
-  let y: f32 = 2.
-  swap(x, y)
+  let p = new Pair()
+  p.a = 1.
+  p.b = 2.
+  swap(p)
   let s: f32
-  add(x, y, s)
-  return x + s
+  s = add(p.a, p.b)
+  return p.a + s
 }
 `;
 
@@ -167,12 +174,12 @@ export function same(x: f32): f32 {
 }
 `;
 
-/** A uniform that is not a struct: the front end accepts it, and the GLSL emitter refuses it,
- *  since GLSL ES 3.00 needs a std140 block. Only `compile()` meets that. */
+/** A uniform that is not a struct. The GLSL emitter refused it until the compiler's change 0127
+ *  gave it a std140 block of its own, so every emitter now compiles it. */
 export const BARE_UNIFORM = `"use typeshade"
 
 class Color {
-  @location(0) color: vec4
+  color: location<0, vec4>
 }
 
 declare const tint: uniform<vec4>
@@ -183,15 +190,31 @@ export function fs(): Color {
 }
 `;
 
+/** A one-dimensional texture: the front end accepts it, and the GLSL emitter refuses it, since
+ *  GLSL ES 3.00 has no 1d sampler. Only `compile()` meets that. */
+export const TEXTURE_1D = `"use typeshade"
+
+class Color {
+  color: location<0, vec4>
+}
+
+declare const ramp: texture_1d<f32>
+
+@fragment
+export function fs(): Color {
+  return { color: textureLoad(ramp, 0, 0) }
+}
+`;
+
 /** A derivative, which has no value on the CPU without a stand-in. */
 export const DERIVATIVE = `"use typeshade"
 
 class Color {
-  @location(0) color: vec4
+  color: location<0, vec4>
 }
 
 @fragment
-export function fs(@builtin("position") pos: vec4): Color {
+export function fs(pos: builtin<"position">): Color {
   const w = fwidth(pos.x)
   return { color: vec4(w, 0., 0., 1.) }
 }
@@ -211,6 +234,13 @@ export function heavy(seed: f32): f32 {
     }
   }
   return acc
+}
+
+declare const out: storage<array<f32>, "read_write">
+
+@compute([1])
+export function spin(gid: builtin<"global_invocation_id">) {
+  out[gid.x] = heavy(0.)
 }
 `;
 

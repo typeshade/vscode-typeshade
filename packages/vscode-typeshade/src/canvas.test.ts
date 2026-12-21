@@ -45,7 +45,7 @@ declare const tex: texture_2d<f32>
 declare const smp: sampler
 
 @fragment
-export function main(@location(0) uv: vec2): vec4 {
+export function main(uv: location<0, vec2>): vec4 {
   const t = textureSample(tex, smp, uv).rgb
   return vec4(t * u.gain * (0.5 + 0.5 * sin(u.time)), 1.)
 }
@@ -121,7 +121,7 @@ describe('the source the compiler is given', () => {
   it('leaves alone a file that declares the names the prelude brings', () => {
     const own = FRAGMENT_ONLY.replace(
       '@fragment',
-      'class VsOut { @location(0) uv: vec2 }\n@fragment',
+      'class VsOut { uv: location<0, vec2> }\n@fragment',
     );
     expect(composeSource(own).lines).toBe(0);
   });
@@ -160,7 +160,7 @@ describe('the message for a fragment program alone', () => {
   });
 
   it('carries the manifest the runtime loads: its schema, the WGSL and both entries', () => {
-    expect(message.main.manifest.schema).toBe(2);
+    expect(message.main.manifest.schema).toBe(4);
     expect(message.main.manifest.wgsl).toContain('@fragment');
     expect(message.main.manifest.entries.map((e) => `${e.stage} ${e.name}`)).toEqual([
       'vertex fullscreen',
@@ -177,8 +177,8 @@ describe('the message for a graph of passes', () => {
   it('draws separable-blur: blurX first, read by the main file in the frame it was drawn', () => {
     const message = built(
       buildCanvas({
-        main: exampleFile('separable-blur.shade.ts'),
-        passes: [{ name: 'blurX', ...exampleFile('passes/blur-x.shade.ts') }],
+        main: exampleFile('gallery/separable-blur/separable-blur.shade.ts'),
+        passes: [{ name: 'blurX', ...exampleFile('gallery/separable-blur/blur-x.shade.ts') }],
         readDocument: readFromDisk,
       }),
     );
@@ -189,8 +189,8 @@ describe('the message for a graph of passes', () => {
   it('draws feedback-trail: the pass reads itself, and its uniform block gets the clock', () => {
     const message = built(
       buildCanvas({
-        main: exampleFile('feedback-trail.shade.ts'),
-        passes: [{ name: 'trail', ...exampleFile('passes/trail.shade.ts') }],
+        main: exampleFile('gallery/feedback-trail/feedback-trail.shade.ts'),
+        passes: [{ name: 'trail', ...exampleFile('gallery/feedback-trail/trail.shade.ts') }],
         readDocument: readFromDisk,
       }),
     );
@@ -221,7 +221,7 @@ describe('what stops a graph from being drawn', () => {
 
   it('says which pass, when the pass is the one that does not compile', () => {
     const message = buildCanvas({
-      main: exampleFile('feedback-trail.shade.ts'),
+      main: exampleFile('gallery/feedback-trail/feedback-trail.shade.ts'),
       passes: [
         { name: 'trail', uri: 'file:///w/passes/trail.shade.ts', text: '"use typeshade"\nfoo(\n' },
       ],
@@ -233,7 +233,7 @@ describe('what stops a graph from being drawn', () => {
 
   it('refuses a graph whose pass names are not usable, before compiling anything', () => {
     const message = buildCanvas({
-      main: exampleFile('feedback-trail.shade.ts'),
+      main: exampleFile('gallery/feedback-trail/feedback-trail.shade.ts'),
       passes: [{ name: 'trail-1', uri: 'file:///w/p.shade.ts', text: '' }],
       readDocument: readFromDisk,
     });
@@ -266,6 +266,7 @@ describe('what stops a graph from being drawn', () => {
       readDocument: (uri) => files.get(uri),
     });
     expect(message.type).toBe('canvas');
-    expect(built(message).main.manifest.wgsl).toContain('halve');
+    // The compiler inlines the imported helper, so its body is in the WGSL and its name is not.
+    expect(built(message).main.manifest.wgsl).toContain('(u.gain * 0.5)');
   });
 });

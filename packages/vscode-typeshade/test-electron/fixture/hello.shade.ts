@@ -1,7 +1,7 @@
 "use typeshade"
 
 class Color {
-  @location(0) color: vec4
+  color: location<0, vec4>
 }
 
 export function tint(x: f32): f32 {

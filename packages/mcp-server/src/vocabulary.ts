@@ -51,7 +51,7 @@ export class Vocabulary {
     this.categories = [
       { title: 'Types', docs: TYPE_DOCS, spell: (n) => n },
       { title: 'Attributes', docs: ATTRIBUTE_DOCS, spell: (n) => `@${n}` },
-      { title: '@builtin ids', docs: BUILTIN_DOCS, spell: (n) => `@builtin("${n}")` },
+      { title: 'Builtin ids', docs: BUILTIN_DOCS, spell: (n) => `builtin<"${n}">` },
       {
         title: 'Functions',
         docs: FUNCTION_DOCS,
@@ -97,8 +97,8 @@ export class Vocabulary {
   /**
    * What one name means.
    *
-   * @param raw - the name as an agent wrote it: `mix`, `@builtin`, `"position"`, `Math.sin`,
-   *   `vec3()`. Case matters for a hit, as it does in source.
+   * @param raw - the name as an agent wrote it: `mix`, `@builtin`, `"position"`,
+   *   `builtin<"position">`, `Math.sin`, `vec3()`. Case matters for a hit, as it does in source.
    * @returns every kind the name is, with its sentence and its declarations, or the nearest names
    *   when it is none.
    */
@@ -170,8 +170,10 @@ export class Vocabulary {
 function normalize(raw: string): { name: string; mathOnly: boolean } {
   let name = raw.trim().replace(/\(\s*\)$/, '');
   name = name.replace(/^@/, '').replace(/^["'`](.*)["'`]$/, '$1');
-  const builtin = /^builtin\(\s*["'](.*)["']\s*\)$/.exec(name);
-  if (builtin) name = builtin[1];
+  // A builtin id as the type spells it, `builtin<"position">`, or as the decorated form the
+  // compiler still reads with a warning (change 0111), `@builtin("position")`.
+  const builtin = /^builtin(?:<\s*["'](.*)["']\s*>|\(\s*["'](.*)["']\s*\))$/.exec(name);
+  if (builtin) name = builtin[1] ?? builtin[2];
   if (name.startsWith('Math.')) return { name: name.slice('Math.'.length), mathOnly: true };
   return { name, mathOnly: false };
 }

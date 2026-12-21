@@ -18,6 +18,7 @@ import {
   REFERENCES,
   RUNAWAY,
   TABLE,
+  TEXTURE_1D,
   testProject,
   type TestProject,
 } from './fixtures.js';
@@ -94,12 +95,12 @@ describe('check', () => {
     expect(tools.check({ source: BROKEN })).toContain('error TS8004 [typeshade] <source>:5:13');
   });
 
-  it("reports a read before an assignment as the compiler's TS8075, and an @out argument as one (compiler 0040, 0043)", () => {
+  it("reports a read before an assignment as the compiler's TS8075, and never TS2454 (compiler 0043)", () => {
     const { tools } = setup({ 'references.shade.ts': REFERENCES });
     expect(tools.check({ file: 'references.shade.ts' })).toBe('No problems: references.shade.ts');
-    const early = REFERENCES.replace('  add(x, y, s)\n  return x + s', '  return x + s');
+    const early = REFERENCES.replace('  s = add(p.a, p.b)\n', '');
     const report = tools.check({ source: early });
-    expect(report).toContain('error TS8075 [typeshade] <source>:18:14');
+    expect(report).toContain('error TS8075 [typeshade] <source>:24:16');
     expect(report).toContain('"s" is read here before it is assigned');
     expect(report).not.toContain('TS2454');
   });
@@ -126,10 +127,19 @@ describe('check', () => {
   });
 
   it("reports what an emitter refuses, which the editor's own analysis never meets", () => {
+    const { tools } = setup({ 'ramp.shade.ts': TEXTURE_1D });
+    const report = tools.check({ file: 'ramp.shade.ts' });
+    expect(report).toContain('warning TS8015 [typeshade] ramp.shade.ts:1:1');
+    expect(report).toContain("backend 'glsl-es300' cannot emit this module");
+    expect(report).toContain('missing capabilities: texture1d');
+  });
+
+  it('compiles a uniform that is not a struct for WebGL2 too, in a block of its own (compiler 0127)', () => {
     const { tools } = setup({ 'bare.shade.ts': BARE_UNIFORM });
-    const report = tools.check({ file: 'bare.shade.ts' });
-    expect(report).toContain('warning TS8015 [typeshade] bare.shade.ts:1:1');
-    expect(report).toContain("uniform binding 'tint' must be a struct");
+    expect(tools.check({ file: 'bare.shade.ts' })).toBe('No problems: bare.shade.ts');
+    const glsl = tools.compile({ file: 'bare.shade.ts', targets: ['glsl'] });
+    expect(glsl).toContain('layout(std140) uniform tint_block_ {');
+    expect(glsl).toContain('color = tint._value_;');
   });
 
   it('refuses a path outside the workspace, and a link that leads out of it', () => {
@@ -275,16 +285,13 @@ describe('navigation', () => {
     expect(hover).toContain('let x: f32');
   });
 
-  it('answers hover on a qualified parameter and on its function as the compiler writes them (compiler 0040)', () => {
+  it('answers hover on a parameter whose object the function writes, as the compiler says it (compiler 0142)', () => {
     const { tools } = setup({ 'references.shade.ts': REFERENCES });
-    expect(tools.hover({ file: 'references.shade.ts', line: 3, symbol: 'a' })).toContain(
-      '(parameter) @inout a: f32',
-    );
-    expect(tools.hover({ file: 'references.shade.ts', line: 9, symbol: 'c' })).toContain(
-      '(parameter) @out c: f32',
-    );
-    expect(tools.hover({ file: 'references.shade.ts', line: 16, symbol: 'swap' })).toContain(
-      'function swap(@inout a: f32, @inout b: f32): void',
+    const parameter = tools.hover({ file: 'references.shade.ts', line: 8, symbol: 'p' });
+    expect(parameter).toContain('(parameter) p: Pair');
+    expect(parameter).toContain("The caller's object: this function writes it.");
+    expect(tools.hover({ file: 'references.shade.ts', line: 22, symbol: 'swap' })).toContain(
+      'function swap(p: Pair): void',
     );
   });
 
@@ -363,10 +370,10 @@ describe('docs', () => {
 
   it('lists the whole vocabulary by kind', () => {
     const index = vocabulary.index();
-    for (const title of ['Types', 'Attributes', '@builtin ids', 'Functions', 'Constants']) {
+    for (const title of ['Types', 'Attributes', 'Builtin ids', 'Functions', 'Constants']) {
       expect(index).toMatch(new RegExp(`^${title} \\(\\d+\\):$`, 'm'));
     }
-    expect(index).toContain('@builtin("global_invocation_id")');
+    expect(index).toContain('builtin<"global_invocation_id">');
     expect(index).toContain('Math.sin');
   });
 
@@ -378,15 +385,17 @@ describe('docs', () => {
     expect(vocabulary.lookup('textureSample')).toContain(
       'declare function textureSample(tex: texture_2d_array<f32>, smp: sampler, uv: vec2, layer: number): vec4',
     );
-    expect(vocabulary.lookup('@builtin("position")')).toMatch(
-      /^@builtin\("position"\): @builtin id/,
+    expect(vocabulary.lookup('builtin<"position">')).toMatch(/^builtin<"position">: builtin id/);
+    // The decorated form, which the compiler still reads with a warning, finds the same entry.
+    expect(vocabulary.lookup('@builtin("position")')).toBe(
+      vocabulary.lookup('builtin<"position">'),
     );
     expect(vocabulary.lookup('Math.sin')).toMatch(/^Math\.sin: math member/);
   });
 
   it("translates a GLSL or HLSL name in the words of the compiler's refusal, and offers the nearest names for a typo", () => {
     expect(vocabulary.lookup('lerp')).toMatch(/^HLSL's lerp is mix here\.\n\nmix\(\)/);
-    expect(vocabulary.lookup('gl_FragCoord')).toContain('@builtin("position") pos: vec4');
+    expect(vocabulary.lookup('gl_FragCoord')).toContain('pos: builtin<"position">');
     // An operator has no entry of its own, so the compiler's sentence is the whole answer: the
     // one its refusal of `fmod(a, b)` ends with.
     expect(vocabulary.lookup('fmod')).toBe(foreignNameRemedy('fmod'));
@@ -394,15 +403,22 @@ describe('docs', () => {
     expect(vocabulary.lookup('textureSampel')).toContain('Nearest names: textureSample().');
   });
 
-  it("answers @inout and @out from the compiler's attribute table, and no reference type (compiler 0040)", () => {
-    expect(vocabulary.lookup('@inout')).toMatch(/^@inout: attribute\n/);
-    expect(vocabulary.lookup('inout')).toContain("the caller's place");
-    expect(vocabulary.lookup('out')).toMatch(/^@out: attribute\n/);
-    // `@in` is no qualifier (TypeScript does not parse it), and the earlier spelling's `Ref<T>`
-    // and `ref()` are gone from the language.
-    for (const name of ['in', 'Ref', 'ref']) {
+  it('answers no parameter qualifier and no reference type, which the compiler removed (compiler 0142)', () => {
+    // `@inout` and `@out` left the compiler's attribute table with change 0142, and the earlier
+    // spelling's `Ref<T>` and `ref()` left the language before them.
+    for (const name of ['@inout', 'inout', '@out', 'out', 'in', 'Ref', 'ref']) {
       expect(vocabulary.has(name), name).toBe(false);
     }
+    expect(vocabulary.lookup('@inout')).toMatch(/^"@inout" is not a TypeShade type/);
+  });
+
+  it('answers no function the compiler removed for its ECMAScript spelling (compiler 0112)', () => {
+    // `a ** b` is the one spelling of the function `pow`, so `pow` is only the member `Math.pow`;
+    // and `xs.length` is the one spelling of `arrayLength`.
+    expect(vocabulary.lookup('pow')).toMatch(/^Math\.pow: math member/);
+    expect(vocabulary.lookup('pow')).not.toContain('pow(): function');
+    expect(vocabulary.has('arrayLength')).toBe(false);
+    expect(vocabulary.lookup('select')).toMatch(/^select\(\): function/);
   });
 
   it('translates only to names TypeShade has, and only names it does not', () => {
@@ -416,7 +432,7 @@ describe('docs', () => {
 });
 
 describe('run', () => {
-  it('runs a function that hands its variables to @inout and @out parameters (compiler 0040)', () => {
+  it('runs a function that writes the object its caller passes (compiler 0142)', () => {
     const { tools } = setup({ 'references.shade.ts': REFERENCES });
     expect(tools.run({ file: 'references.shade.ts', function: 'demo' })).toBe(
       'demo returned 5\nprecision: f32',
@@ -546,5 +562,23 @@ describe('run', () => {
     expect(
       refusal(() => runOnCpu(module, { function: 'heavy', args: [0] }, { maxSteps: 1000 })),
     ).toContain('reached 1000 statements');
+  });
+
+  it("ends an entry point's run with the same sentence, through the launch configuration's budget (compiler 0124)", () => {
+    // An entry point starts through `startDebugSessionFromConfig`, which takes the budget as the
+    // configuration's `maxSteps`; the run reaches it inside the call that starts it.
+    const { module } = compile(RUNAWAY, { fileName: 'runaway.shade.ts' });
+    const request = {
+      function: 'spin',
+      invocation: { global_invocation_id: [0, 0, 0] },
+      bindings: { out: [0] },
+    };
+    expect(refusal(() => runOnCpu(module, request, { maxSteps: 1000 }))).toContain(
+      'reached 1000 statements',
+    );
+    // A budget the engine refuses is a problem with the request, before any statement runs.
+    expect(refusal(() => runOnCpu(module, request, { maxSteps: 0.5 }))).toBe(
+      'The run did not start:\n- maxSteps must be a positive integer',
+    );
   });
 });

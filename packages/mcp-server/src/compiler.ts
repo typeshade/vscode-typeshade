@@ -41,9 +41,10 @@ export type {
 } from 'typeshade/language-service';
 
 export {
+  DebugConfigError,
   createValueFormatter,
   resolveBindings,
-  resolveInvocation,
   startDebugSession,
+  startDebugSessionFromConfig,
 } from 'typeshade/debug';
-export type { CpuValue, DebugInvocation, DebugPause } from 'typeshade/debug';
+export type { CpuValue, DebugInvocation, DebugPause, DebugSession } from 'typeshade/debug';

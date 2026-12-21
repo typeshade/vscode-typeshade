@@ -5,27 +5,28 @@
 // return for this pixel" gets the answer the compiler's own reference gives, at f32 by default
 // because that is what a GPU computes.
 //
-// One departure from the adapter's path is deliberate. The adapter makes one call,
-// `startDebugSessionFromConfig`, and that call takes no step budget. The engine's own
-// documentation says a caller running someone else's shader should set one, because a run is a
-// loop on the caller's thread that nothing can interrupt; here the caller is the server and the
-// shader is an agent's. So this module does what that call does, with the two public resolvers
-// it is built from (`resolveInvocation`, `resolveBindings`), and hands `startDebugSession` a
-// `maxSteps` as well. A shader that runs too long then ends the tool call with a sentence
-// instead of hanging the server. typeshade/typeshade#215 asks for the key in the launch
-// configuration, which would let this module make the one call.
+// A run is a loop on the caller's thread that nothing can interrupt, and here the caller is the
+// server and the shader is an agent's. So every run has a step budget: a shader that runs too
+// long ends the tool call with a sentence instead of hanging the server. A run of an entry point,
+// or of a helper that takes no argument, makes the one call the editor's adapter makes,
+// `startDebugSessionFromConfig`, with the budget as the launch configuration's `maxSteps`
+// (compiler change 0124). A helper run with positional arguments has no launch configuration,
+// since a configuration names an entry's invocation and not a helper's arguments, so it resolves
+// the bindings itself and calls `startDebugSession` with the same budget.
 
 import {
+  DebugConfigError,
   createValueFormatter,
   resolveBindings,
-  resolveInvocation,
   stageOf,
   startDebugSession,
+  startDebugSessionFromConfig,
   typeKey,
   type ConsoleEvent,
   type CpuValue,
   type DebugInvocation,
   type DebugPause,
+  type DebugSession,
   type FuncDecl,
   type ModuleDecl,
   type ShaderType,
@@ -50,7 +51,7 @@ export interface RunRequest {
   readonly function: string;
   /** Positional arguments. What a helper takes; an entry point may take them too. */
   readonly args?: readonly unknown[];
-  /** An entry point's inputs, keyed by `@builtin` id, with `@location` inputs under `inputs`. */
+  /** An entry point's inputs, keyed by builtin id, with `location<I, T>` inputs under `inputs`. */
   readonly invocation?: Readonly<Record<string, unknown>>;
   /** Uniform and storage values by declared name. */
   readonly bindings?: Readonly<Record<string, unknown>>;
@@ -101,21 +102,13 @@ export function runOnCpu(
   const problems: string[] = [];
   const stage = stageOf(decl);
 
-  let args: CpuValue[];
+  let args: CpuValue[] | undefined;
   if (request.args !== undefined) {
     args = checkArguments(decl, request.args, structs, problems);
     if (request.invocation !== undefined) {
       problems.push('Pass either `args` or `invocation`, not both.');
     }
-  } else if (stage !== undefined) {
-    args = resolveInvocation(
-      decl,
-      (request.invocation ?? {}) as DebugInvocation,
-      structs,
-      problems,
-    );
-  } else {
-    args = [];
+  } else if (stage === undefined) {
     if (request.invocation !== undefined) {
       problems.push(
         `\`invocation\` is for an entry point, and ${decl.name} is a helper: pass its ` +
@@ -125,16 +118,17 @@ export function runOnCpu(
       problems.push(`${signatureOf(decl)} needs its arguments, as \`args\`.`);
     }
   }
-  const bindings = resolveBindings(
-    module,
-    (request.bindings ?? {}) as Record<string, CpuValue>,
-    structs,
-    problems,
-    decl,
-  );
-  if (problems.length > 0) {
-    throw new ToolError(`The run did not start:\n- ${problems.join('\n- ')}`);
-  }
+  const bindings =
+    args === undefined
+      ? undefined
+      : resolveBindings(
+          module,
+          (request.bindings ?? {}) as Record<string, CpuValue>,
+          structs,
+          problems,
+          decl,
+        );
+  if (problems.length > 0) throw notStarted(problems);
 
   const precision = request.precision ?? 'f32';
   const format = createValueFormatter(module, precision);
@@ -144,20 +138,48 @@ export function runOnCpu(
   const logged: ConsoleEvent[] = [];
   let failure: string | undefined;
   try {
-    const session = startDebugSession(module, decl.name, args, {
-      consoleSink: (e) => logged.push(e),
-      precision,
-      gpuStubs: request.gpuStubs === true,
-      bindings,
-      // The lines are the named file's. The engine matches a breakpoint with no file on its line
-      // in every file, which would stop in an imported file's statement on the same line.
-      breakpoints: (request.breakpoints ?? []).map((line) => ({
-        line: line - 1,
-        ...(source !== undefined ? { file: source.file } : {}),
-      })),
-      stopOnEntry: false,
-      maxSteps: options.maxSteps ?? STEP_LIMIT,
-    });
+    // The lines are the named file's. The engine matches a breakpoint with no file on its line in
+    // every file, which would stop in an imported file's statement on the same line.
+    const breakpoints = (request.breakpoints ?? []).map((line) => ({
+      line: line - 1,
+      ...(source !== undefined ? { file: source.file } : {}),
+    }));
+    const maxSteps = options.maxSteps ?? STEP_LIMIT;
+    const consoleSink = (e: ConsoleEvent): void => {
+      logged.push(e);
+    };
+    let session: DebugSession;
+    if (args === undefined) {
+      try {
+        session = startDebugSessionFromConfig(
+          module,
+          {
+            entry: decl.name,
+            stopOnEntry: false,
+            maxSteps,
+            precision,
+            ...(request.gpuStubs === true ? { derivatives: 'zero' as const } : {}),
+            invocation: (request.invocation ?? {}) as DebugInvocation,
+            bindings: (request.bindings ?? {}) as Record<string, CpuValue>,
+            breakpoints,
+          },
+          { consoleSink },
+        );
+      } catch (error) {
+        if (error instanceof DebugConfigError) throw notStarted(error.problems);
+        throw error;
+      }
+    } else {
+      session = startDebugSession(module, decl.name, args, {
+        consoleSink,
+        precision,
+        gpuStubs: request.gpuStubs === true,
+        bindings,
+        breakpoints,
+        stopOnEntry: false,
+        maxSteps,
+      });
+    }
     while (!session.done) {
       const pause = session.pause;
       if (pause?.reason === 'breakpoint') {
@@ -194,6 +216,11 @@ export function runOnCpu(
   if (logged.length > 0) report.push(describeLog(logged, format, source));
   if (stops.length > 0) report.push(`${stopsHeading(stops.length, request)}\n${stops.join('\n')}`);
   throw new ToolError(report.join('\n\n'));
+}
+
+/** The error for a request the engine would not start, one problem per line. */
+function notStarted(problems: readonly string[]): ToolError {
+  return new ToolError(`The run did not start:\n- ${problems.join('\n- ')}`);
 }
 
 /** The lines a run logged, one per call, in the form the host console prints them (compiler

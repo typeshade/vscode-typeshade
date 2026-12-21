@@ -34,6 +34,10 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
  *  when someone runs `npm test` on its own. */
 const BUNDLE = join(ROOT, 'packages/tsserver-plugin/dist/index.js');
 
+/** The ambient library the build writes beside the bundle (the compiler's change 0143), where a
+ *  definition of an ambient name lands. */
+export const AMBIENT_LIB = join(ROOT, 'packages/tsserver-plugin/dist/lib.typeshade.d.ts');
+
 /** One message read off the server's stdout. */
 export interface ServerMessage {
   readonly type: string;
@@ -418,8 +422,9 @@ export function writeFixture(files: Readonly<Record<string, string>>): string {
 }
 
 /** Links the pinned compiler into a fixture as `node_modules/typeshade`, the package a host
- *  project installs, for a fixture whose files import it: a compute entry's host view imports
- *  `Resident` from `typeshade/runtime`, which the compiler's `exports` resolve to its sources.
+ *  project installs, for a fixture whose files import it: a host view imports `Buffer`, `Pack`
+ *  and the host types from `typeshade/runtime/internal`, which the compiler's `exports` resolve
+ *  to its sources.
  *  `removeFixture` removes the link and leaves the compiler alone. */
 export function linkCompiler(dir: string): void {
   mkdirSync(join(dir, 'node_modules'), { recursive: true });

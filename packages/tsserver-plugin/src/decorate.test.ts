@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import typescript from 'typescript';
 import type ts from 'typescript';
-import { createPlugin } from './index.js';
+import { createPlugin } from './plugin.js';
 import { LIB, MAIN } from './fixtures.js';
 import { testCreateInfo, testProject } from './testing.js';
 
