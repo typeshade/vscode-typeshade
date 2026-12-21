@@ -321,25 +321,25 @@ names) are in [references/language.md](references/language.md).
 
 <!-- names: foreign to typeshade -->
 
-| GLSL or HLSL                  | TypeShade                          |
-| ----------------------------- | ---------------------------------- |
-| `lerp`                        | `mix`                              |
-| `frac`                        | `fract`                            |
-| `inversesqrt`, `rsqrt`        | `inverseSqrt`                      |
-| `texture`, `texture2D`        | `textureSample`                    |
-| `textureLod`                  | `textureSampleLevel`               |
-| `texelFetch`                  | `textureLoad`                      |
-| `textureSize`                 | `textureDimensions`                |
-| `dFdx`, `ddx`                 | `dpdx`                             |
-| `float3`                      | `vec3`                             |
-| `ivec2`, `int2`               | `vec2i`                            |
-| `uvec3`, `uint3`              | `vec3u`                            |
-| `gl_FragCoord`, `SV_Position` | `@builtin("position")`             |
-| `gl_VertexID`, `SV_VertexID`  | `@builtin("vertex_index")`         |
-| `gl_GlobalInvocationID`       | `@builtin("global_invocation_id")` |
-| `shared`, `groupshared`       | `workgroup`                        |
-| `barrier()`                   | `workgroupBarrier`                 |
-| `floatBitsToUint`, `asuint`   | `bitcast`                          |
+| GLSL or HLSL                  | TypeShade                         |
+| ----------------------------- | --------------------------------- |
+| `lerp`                        | `mix`                             |
+| `frac`                        | `fract`                           |
+| `inversesqrt`, `rsqrt`        | `inverseSqrt`                     |
+| `texture`, `texture2D`        | `textureSample`                   |
+| `textureLod`                  | `textureSampleLevel`              |
+| `texelFetch`                  | `textureLoad`                     |
+| `textureSize`                 | `textureDimensions`               |
+| `dFdx`, `ddx`                 | `dpdx`                            |
+| `float3`                      | `vec3`                            |
+| `ivec2`, `int2`               | `vec2i`                           |
+| `uvec3`, `uint3`              | `vec3u`                           |
+| `gl_FragCoord`, `SV_Position` | `builtin<"position">`             |
+| `gl_VertexID`, `SV_VertexID`  | `builtin<"vertex_index">`         |
+| `gl_GlobalInvocationID`       | `builtin<"global_invocation_id">` |
+| `shared`, `groupshared`       | `workgroup`                       |
+| `barrier()`                   | `workgroupBarrier`                |
+| `floatBitsToUint`, `asuint`   | `bitcast`                         |
 
 `fmod` is the `%` operator (truncating); `mod()` floors like GLSL's. `mul(m, v)` is `m * v`.
 `select(f, t, cond)` takes the condition last, as in WGSL, and evaluates all three arguments;
