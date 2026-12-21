@@ -20,11 +20,11 @@ repository names and change no mapping, and so does the move on to `c9dc8c0`, wh
 (`FOREIGN_NAMES`), both of which the MCP server now calls (`docs/agents.md` §3.1, §3.5). The moves
 after `c9dc8c0` record what each owed in `compiler-changes.md` and change no mapping either: at
 `41872ee` every service call in §3 type-checks and the tests pass, and `npm run check` passes at
-`7c274e2` too. The move to `a29410f` changed one row: `provideInlayHints` answered the `&` of the compiler's
-change 0040, computed in the plugin. The move to `7f4317a` removed that hint with `@inout` and
-`@out` (0142), and the row answers an empty list. The move to `45ec661` changes no row: it corrects the `out` attribute's hover text,
+`7c274e2` too. The move to `45ec661` changes no row: it corrects the `out` attribute's hover text,
 which the MCP `docs` tool repeats. The move to `ee4f9ab` changes no row either: the plugin's skill
-references follow the compiler's reduction in one submission and its WebGL2 runtime tier. §1.3, §4 and §7 were re-measured at `7f0b482` with the
+references follow the compiler's reduction in one submission and its WebGL2 runtime tier. The move to `a29410f` changed one row: `provideInlayHints` answered the `&` of the compiler's
+change 0040, computed in the plugin. The move to `7f4317a` removed that hint with `@inout` and
+`@out` (0142), and the row answers an empty list. §1.3, §4 and §7 were re-measured at `7f0b482` with the
 plugin as it now ships, `typescript` inlined (PR 3); the figures that name `ef049e4` were measured
 there. Every claim about the compiler names the file it comes from.
 Nothing here is frozen, and §8 lists what is still open with the answer this document would
@@ -1072,8 +1072,8 @@ and tsserver reported "Loading @typeshade/tsserver-plugin from <probe location> 
 
 The fixture project holds a directive file, a non-directive file, a directive file with real
 TypeShade errors, a pair of directive files where one imports the other, a host file that
-imports a shader, a directive file of 500 lines or more, a directive file whose functions take
-`@inout` and `@out` parameters (the compiler's change 0040) and one that reads a local before it
+imports a shader, a directive file of 500 lines or more, a directive file whose functions write the
+caller's object (the compiler's change 0142) and one that reads a local before it
 is assigned (0043), and a second workspace with no `tsconfig.json` at all.
 
 One assertion this table first carried has been corrected by writing it: "no diagnostic on a
@@ -1099,7 +1099,7 @@ the inferred-project path most people meet first (§4). The assertions:
 | On a directive file with a type error, the expected `TS8xxx` code with `source: 'typeshade'`               | The mapping of §3, end to end                                                                                                                               |
 | An import between two shaders resolves, call and all; an import of a plain module is one TS8072            | §1.7's `readDocument` rule and the compiler's one program (proposal 0022), and the one place a cross-file answer can be checked                             |
 | `quickinfo` on `vec4(...)` is not `any`                                                                    | The probe measured `any` today, which is the user-visible symptom                                                                                           |
-| `completionInfo` after `@` offers the attribute list, and inside `@builtin("` the builtin ids              | The context completions are the service's own and must survive the mapping                                                                                  |
+| `completionInfo` after `@` offers the attribute list, and inside `builtin<"` the builtin ids               | The context completions are the service's own and must survive the mapping                                                                                  |
 | A whole session's events on non-directive files are identical with and without the plugin                  | §1.5, and the only test that can prove a pass-through has no mapping layer in it                                                                            |
 | A syntax error is reported once                                                                            | The deduplication of §3                                                                                                                                     |
 | `references` on a shader symbol answers from the TypeShade program                                         | tsserver calls `findReferences`, not `getReferencesAtPosition`; decorating only the latter fails silently (§3)                                              |
@@ -1107,8 +1107,8 @@ the inferred-project path most people meet first (§4). The assertions:
 | In a workspace with no `tsconfig.json`, a directive file still reports zero diagnostics                    | The inferred-project path, which `enableGlobalPlugins` covers (§4)                                                                                          |
 | Deleting the directive brings TypeScript's own errors back, and the document set shrinks                   | The transition §1.1 closes with `closeDocument`; nothing else would catch a leak here                                                                       |
 | A hover whose text has a fenced block and prose splits into `displayParts` and `documentation`             | The seventh conversion of §3, which VS Code renders wrongly if the split is wrong                                                                           |
-| `quickinfo` on an `@inout` parameter and on its function shows the qualifier                               | The compiler's hover of change 0040 must survive the conversion; the editor's TypeScript sees the parameter as its plain type                               |
-| A read before an assignment is `typeshade(8075)` once, and an `@out` argument assigns                      | The compiler's change 0043 replaced TypeScript's TS2454, which cannot see that an `@out` argument assigns                                                   |
+| `quickinfo` on a function that writes the caller's object says so                                          | The compiler's hover of change 0142 must survive the conversion; the editor's TypeScript sees the parameter as its plain type                               |
+| A read before an assignment is `typeshade(8075)` once                                                      | The compiler's change 0043 replaced TypeScript's TS2454                                                                                                     |
 | The tsserver log contains no plugin exception                                                              | A plugin that throws degrades the whole project's TypeScript, silently                                                                                      |
 
 The harness lives in `packages/tsserver-plugin/src/` beside the code, as vitest tests, with the

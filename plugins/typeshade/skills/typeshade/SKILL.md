@@ -433,10 +433,10 @@ const y = await out.read() // relu((a + b) * c)
   ``mul and blur run as two dispatches because blur reads `t[i - 1]` (line 9)``.
 - **Only WebGPU fuses.** WebGL2 runs the calls apart, and the CPU tier never fuses. The results are
   the same on every tier.
-- **Keep other calls out of the body.** `read()`, `write()` and `destroy()` of a `Buffer`, a call
+- **Keep other calls out of the body.** `read()`, `set()` and `dispose()` of a `Buffer`, a call
   that writes a typed array and a draw throw a `TypeError` inside it, and the message
   names the call. Put them outside `fuse`. An `async` body is a `TypeError` too.
-- **The host never reads a scratch array.** `read()` and `write()` of one are a `TypeError`. Make the
+- **The host never reads a scratch array.** `read()` and `set()` of one are a `TypeError`. Make the
   array with `array()` or `zeros()` when the host reads it after the scope.
 
 To compile the file and wire the output yourself instead:

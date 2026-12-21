@@ -275,6 +275,8 @@ id first, then the pull request that did the work.
 - 0186: compressed texture blocks: references/host.md gains the compressed texture bullet and `device.textureCompression`. Handled in #68.
 - 0187: compact shader text in production: no work. The editor reads the ambient library and never the emitted text. Handled in #68.
 - 0189: `select` and `?:` initializer inference: the literal-typing bullets in references/language.md. Handled in #68.
+- 0138: the host resources `array()`, `zeros()`, `uniform()` and `Buffer` replace `resident` and `Resident`: the tsserver fixtures use them and the views the pin writes, the skill's host and fuse text names `Buffer` with `set()`, `read()` and `dispose()`, and the history entries of this file that named the removed handle say what it was at that pin. Handled in #68.
+- 0142: objects are references and `@inout` and `@out` are refused (TS8073): the skill says so, the REFERENCES fixtures of the plugin and the MCP server show a function that writes the caller's object, the hover tests assert the compiler's new text, and the `&` inlay hint is removed with `inlay.ts` and its tests. Handled in #68.
 
 This adoption updates the compiler source pin and documentation. Publishing extension or npm
 packages is a separate release; this record does not claim publication.

@@ -462,7 +462,7 @@ Make it while the body runs.
   in the bound of its `for` header (`i < out.length`).
 - Otherwise the plan makes a zeroed array for the scope, and frees it when the plan has run, on
   success and on failure.
-- `read()` rejects with a `TypeError`, and `write()` throws one. `destroy()` does nothing. A kernel
+- `read()` rejects with a `TypeError`, and `set()` throws one. `dispose()` does nothing. A kernel
   call that takes it outside the body that made it, or after the plan has run, is a `TypeError`.
 - A `Buffer` from `array()` or `zeros()` keeps its buffer and its write inside a fused group, so
   the host can read it after the scope.
@@ -487,7 +487,7 @@ run before the calls recorded earlier. Call it outside `fuse`. These are the cal
 - a kernel call that writes a typed array:
   `add(): parameter "out" is a Float32Array, and a call inside fuse() writes only a Buffer. fuse() reads nothing back. Pass array(...), or call add() outside fuse().`
 - a draw, which cannot be recorded in a compute plan.
-- `read()`, `write()` and `destroy()` of a `Buffer`, and every other use of the kernel queue.
+- `read()`, `set()` and `dispose()` of a `Buffer`, and every other use of the kernel queue.
 
 An `async` body is a `TypeError` too, since a call after its first `await` would run outside the
 scope. A body that throws leaves nothing to run, and `fuse` rejects with its error. A `fuse` call in

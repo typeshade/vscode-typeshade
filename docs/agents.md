@@ -179,8 +179,9 @@ The budget is the compiler's. Compiler change 0124 adds `DebugLaunchConfig.maxSt
 integer that `startDebugSessionFromConfig` checks before it starts the session and hands to the
 engine unchanged; omitted, it means no budget. The pin `7f4317a9` carries it. So `run` makes the
 adapter's one call, `startDebugSessionFromConfig`, with `maxSteps` in the launch configuration,
-and no longer rebuilds that call from `resolveInvocation`, `resolveBindings` and
-`startDebugSession` (§8, item 2). An invalid budget is the compiler's own `DebugConfigError`.
+and no longer rebuilds an entry's call from `resolveInvocation` (§8, item 2). A helper with
+positional arguments still resolves its bindings with `resolveBindings` and starts with
+`startDebugSession`, since a launch configuration has no `args`. An invalid budget is the compiler's own `DebugConfigError`.
 
 GPU-only intrinsics (derivatives, texture reads) have no CPU value, and the engine refuses them
 unless stand-ins are asked for. The server keeps the engine's default and its reason, "a
@@ -189,7 +190,7 @@ run that used a stand-in says which.
 
 A helper takes positional arguments, checked against its parameters before anything runs, so a
 `vec3` passed for a `vec2` is a sentence rather than a `NaN` in the result. An entry point takes
-its inputs keyed by `@builtin` id, which is the launch configuration's own shape.
+its inputs keyed by `builtin<"id">`, which is the launch configuration's own shape.
 
 ### 3.5 The vocabulary is the compiler's, and a foreign name is translated
 
@@ -197,7 +198,7 @@ its inputs keyed by `@builtin` id, which is the launch configuration's own shape
 signatures out of `SHADE_DTS`, so it cannot disagree with the editor and needs no change when a
 builtin is added. What it adds is for the way models write shaders: they reach first for the
 names they have read most, which are GLSL's and HLSL's. `FOREIGN_NAMES` maps 112 of
-those to TypeShade's (`lerp` to `mix`, `gl_FragCoord` to `@builtin("position")`, `fmod` to the
+those to TypeShade's (`lerp` to `mix`, `gl_FragCoord` to `builtin<"position">`, `fmod` to the
 `%` operator). The table began in this server and is the compiler's now (compiler
 `src/compiler/ts/foreign-names.ts`), because the compiler's refusal of `lerp` names `mix` from
 it. `docs` answers a foreign name with that refusal's own sentence (`foreignNameRemedy`,
