@@ -48,16 +48,18 @@ export function canvasWorkspace(active: string, manifest: Manifest | undefined):
 }
 
 // ─── the fullscreen vertex half ──────────────────────────────────────────────────────────────
-// The site compiles a file that declares no `@vertex` entry behind the fullscreen triangle every
-// Book of Shaders page draws on (typeshade.github.io `src/lib/live-shader-contract.ts`,
-// `FRAGMENT_PRELUDE`, and `compose` in `src/scripts/playground.ts`), so a reader writes a
-// fragment program alone and takes the `uv` the triangle hands it. The Canvas draws what the
-// Playground draws, so it composes the same text. This is a copy: the prelude is host data, not
-// something the compiler ships, and `canvas.test.ts` compiles it with a fragment-only shader.
+// The site compiles a file that declares no vertex entry behind the fullscreen triangle every
+// Book of Shaders page draws on (typeshade/web `apps/typeshade/src/lib/live-shader-compile-contract.ts`:
+// `FRAGMENT_PRELUDE`, `sampleShape`, `composeSource`; and `compose` in
+// `apps/typeshade/src/scripts/playground/source-coordinates.ts`), so a reader writes a fragment
+// program alone and takes the `uv` the triangle hands it. The Canvas draws what the Playground
+// draws, so it composes the same text. This is a copy: the prelude is host data, not something
+// the compiler ships, and `canvas.test.ts` pins the text and compiles it with a fragment-only
+// shader. A change of the site's prelude or detection owes the same change here.
 
 /** The vertex half a fragment-only file is compiled behind: three vertices at (-1,-1), (3,-1) and
  *  (-1,3) cover the clip square, and `uv` is that position in 0 to 1 from the bottom left. */
-export const FRAGMENT_PRELUDE = `class VsOut {
+export const FRAGMENT_PRELUDE = `interface VsOut {
   pos: builtin<"position">
   uv: location<0, vec2>
 }
@@ -85,6 +87,14 @@ const codeOnly = (source: string): string =>
     .replace(/\/\/.*$/gm, ' ')
     .replace(/(['"`])(?:[^\\]|\\.)*?\1/g, '""');
 
+/** A file that writes a vertex entry, the `@vertex` attribute or the stage call `vertex(f)` of
+ *  change 0111 (the site's `sampleShape`). The pinned compiler refuses the call with `TS8028`,
+ *  and a file that writes it is compiled as written, so that is the only diagnostic it gets. */
+const WRITES_VERTEX = /=\s*vertex\s*\(|@vertex\b/;
+
+/** A file that writes a fragment entry, as the attribute or the stage call (the site's `compose`). */
+const WRITES_FRAGMENT = /=\s*fragment\s*\(|@fragment\b/;
+
 /** What the compiler is given for a file, and where the prelude went in. */
 export interface ComposedSource {
   readonly text: string;
@@ -104,8 +114,8 @@ export function composeSource(source: string): ComposedSource {
   const code = codeOnly(source);
   if (
     directive === null ||
-    /@vertex\b/.test(code) ||
-    !/@fragment\b/.test(code) ||
+    WRITES_VERTEX.test(code) ||
+    !WRITES_FRAGMENT.test(code) ||
     PRELUDE_DECLARES.test(code)
   )
     return { text: source, at: 0, lines: 0 };
