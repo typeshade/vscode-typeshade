@@ -162,16 +162,20 @@ describe("the preview's module is the one compile() builds", () => {
 
   it('reads a corpus with an override in it (the instrument)', () => {
     expect(files.length).toBeGreaterThan(50);
-    const overrides = files.filter((file) => {
+    const hasOverride = files.some((file) => {
       const uri = new URL(file, EXAMPLES).toString();
       const compiled = compile(readFromDisk(uri)!, { fileName: uri, readDocument: readFromDisk });
       return compiled.module !== undefined && reflect(compiled.module).overrides.length > 0;
     });
-    expect(overrides.length).toBeGreaterThan(0);
+    expect(hasOverride).toBe(true);
   });
 
   for (const file of files) {
-    it(file, () => {
+    it(file, async () => {
+      // The corpus is a hundred compiles with nothing awaited between them. Yield first, so the
+      // runner can answer vitest's worker messages: a long unbroken run of synchronous tests
+      // starves them, and a slow machine then fails with "Timeout calling onTaskUpdate".
+      await new Promise<void>((resolve) => setImmediate(resolve));
       const uri = new URL(file, EXAMPLES).toString();
       const text = readFromDisk(uri)!;
       const compiled = compile(text, { fileName: uri, readDocument: readFromDisk });
