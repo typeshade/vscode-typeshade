@@ -1,10 +1,13 @@
 # TypeShade in the editor: architecture and decisions
 
-Status: **proposal** for review. The pinned compiler is `typeshade/typeshade` at `3e1e8420`
-(2026-10-27 UTC), integrating nullable values (0098) and optional implicit returns (0099).
-The pin also includes fixed-array destructuring, optional fields and parameters, and the
-corrected last-logical-iteration result for fused reductions.
-These changes preserve the language-service mappings in §3. Until then this line named `45ec661` (2026-10-05). The document was first written against `3c0a2d7`, then against `a2240e0` (#51, 2026-09-15) plus three
+Status: **proposal** for review. The pinned compiler is `typeshade/typeshade` at `7f4317a9`
+(2026-12-21, 07:04 UTC). The move from `3e1e8420` (2026-10-27 UTC) changes one row of §3:
+`getDefinitionAndBoundSpan` answers a built-in name with its declaration in
+`lib.typeshade.d.ts`, which the plugin writes and names through the host field `ambientLibUri`
+(compiler change 0143). The pin `3e1e8420` integrated nullable values (0098), optional implicit
+returns (0099), fixed-array destructuring, optional fields and parameters, and the corrected
+last-logical-iteration result for fused reductions, and preserved the mappings in §3. Before it
+this line named `45ec661` (2026-10-05). The document was first written against `3c0a2d7`, then against `a2240e0` (#51, 2026-09-15) plus three
 branches that had not merged then and have since: `claude/d1-debugging-design` (PR #28, the
 debugging design), `claude/d1-stepping-oracle` (PR #35, the `./debug` subpath) and
 `claude/d1-launch-config` (PR #41, the launch configuration and the value formatter). The move
@@ -318,7 +321,8 @@ is TypeScript's own TS2345 at the host's line. `HOST_IMPORT_PROJECT` in
 `packages/tsserver-plugin/src/fixtures.ts` pins this for a helper call; since compiler proposal
 0016, for a `@compute` entry's call and a full-screen `@fragment` entry's draw, whose bindings
 object is typed exactly; and since proposal 0013, for a kernel function called with a
-`Float32Array`, which returns a promise, and with a `Resident`, which only queues and is `void`.
+`Float32Array`, which returns a promise, and with a `Buffer` from `array()` (compiler change
+0138), which only queues and is `void`.
 
 A project without that setup still resolves the import to the source itself, under the older
 `./x.shade.js` specifier, and gets approximate types (`vec4` is unresolved in the host program,
@@ -529,7 +533,7 @@ listed, so a row here names something tsserver actually calls.
 | `getCompletionsAtPosition`                                                              | replaced                                                               | `getCompletions(uri, position)`     |
 | `getCompletionEntryDetails`                                                             | replaced, from the same list matched by name                           | `getCompletions(uri, position)`     |
 | `getSignatureHelpItems`                                                                 | replaced                                                               | `getSignatureHelp(uri, position)`   |
-| `getDefinitionAndBoundSpan`                                                             | replaced                                                               | `getDefinition(uri, position)`      |
+| `getDefinitionAndBoundSpan`                                                             | replaced; a built-in name opens `lib.typeshade.d.ts` (below)           | `getDefinition(uri, position)`      |
 | `findReferences`                                                                        | replaced, regrouped per file with a `definition` per group             | `getReferences(uri, position)`      |
 | `getReferencesAtPosition`                                                               | replaced, for clients that call it                                     | `getReferences(uri, position)`      |
 | `findRenameLocations`, `getRenameInfo`                                                  | replaced                                                               | `rename(...)`, `prepareRename(...)` |
@@ -549,6 +553,15 @@ a shader symbol answered by the project's program, silently, with no test failin
 spreads the public `LanguageService` and overrides a few members passes the rest through, and
 some of the rest answer from the project's program for a directive file. So the remainder is two
 explicit lists rather than one sentence.
+
+**Go to definition on a built-in name opens its declaration.** Since compiler change 0143,
+`getDefinition` on an ambient name (`mix`, `vec3`, `u32`) answers a location in the file whose
+uri the host passes as the optional field `ambientLibUri` of `TypeshadeLanguageServiceHost`.
+The plugin's build writes that file, `lib.typeshade.d.ts`, beside the plugin from the bundled
+compiler's `SHADE_DTS`, and the plugin passes its uri. The file holds the text the service
+analyses, so a location in it is the declaration the service read. Without the field the
+answer is empty, as before. A tsserver test holds go to definition on `mix` to its declaration
+in the file.
 
 _Passed through, because they are syntactic and a shader file is still TypeScript syntax:_
 `getFormattingEditsForDocument`, `getFormattingEditsForRange`,
@@ -604,13 +617,15 @@ Seven conversions carry all the risk, and each is a decision.
 
 **Diagnostic codes collide with TypeScript's own, across the whole sequential range.**
 TypeShade's codes run from `TS8001` (`MISSING_DIRECTIVE`) to `TS8038` (`F64_ENTRY_IO`) with 8011
-retired, then `TS8041` (`TEXTURE_ARGUMENT`), `TS8050` to `TS8053`, `TS8068` (`RESERVED_NAME`)
-to `TS8075` (`UNASSIGNED_READ`) and `TS8099` (`UNSUPPORTED`), all in `src/compiler/ts/codes.ts`, whose header explains the gaps:
+and 8012 retired, then `TS8041` (`TEXTURE_ARGUMENT`), `TS8050` to `TS8052`, `TS8068` (`RESERVED_NAME`)
+to `TS8075` (`UNASSIGNED_READ`), `TS8077`, `TS8079` and `TS8099` (`UNSUPPORTED`), with `TS8053`
+and `TS8078` retired since (changes 0134 and 0131), all in `src/compiler/ts/codes.ts`, and
+`src/compiler/ts/code-gaps.ts` explains each gap:
 codes were handed out in blocks while several branches worked at once, and an unspent number is
 never reused. TypeScript's own family occupies 8001 to 8039, verified by extracting every
 `diag(...)` code from `typescript/lib/typescript.js`: 2063 distinct codes, maximum 95195. So the
-overlap covers the whole sequential range, only TS8041, TS8050 to TS8053, TS8068 to TS8075 and
-TS8099 fall outside it, and it starts at the first code: TypeScript's 8001 is "You cannot rename elements that are defined in the standard
+overlap covers the whole sequential range, only TS8041, TS8050 to TS8052, TS8068 to TS8075,
+TS8077, TS8079 and TS8099 fall outside it, and it starts at the first code: TypeScript's 8001 is "You cannot rename elements that are defined in the standard
 TypeScript library", which is a rename diagnostic, and this document maps `findRenameLocations`
 and `getRenameInfo`. A `ts.Diagnostic.code` is a number, so something has to give.
 
@@ -1011,7 +1026,11 @@ re-implementing any, which is the layering rule this section opened with.
 schema the extension retyped would drift from the engine that validates against it, and the
 frozen export exists precisely so it cannot. `entry` is the only required field there; the
 extension adds `program` to its own required list, since the engine is handed a compiled module
-and only an adapter needs to know which file to compile.
+and only an adapter needs to know which file to compile. Since compiler change 0124 the schema
+holds `maxSteps`, the compiler's statement budget: a positive integer that
+`startDebugSessionFromConfig` checks with the rest of the configuration and hands to the engine
+unchanged. A run that reaches it ends with the engine's own sentence, and a configuration that
+omits it has no budget. The MCP server's `run` sets it on the same call (`docs/agents.md` §3.4).
 
 ```jsonc
 {
