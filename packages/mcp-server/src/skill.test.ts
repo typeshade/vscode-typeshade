@@ -170,7 +170,7 @@ describe('the skill', () => {
     for (const row of rows) {
       const [foreign, target] = row.split('|').slice(1, 3);
       const want = /`([^`]+)`/.exec(target)?.[1] ?? '';
-      const name = want.replace(/^@builtin\("(.*)"\)$/, '$1').replace(/\(\)$/, '');
+      const name = want.replace(/^builtin<"(.*)">$/, '$1').replace(/\(\)$/, '');
       expect(vocabulary.has(want), `${want} is not a TypeShade name`).toBe(true);
       for (const [, source] of foreign.matchAll(/`([^`]+)`/g)) {
         const key = source.replace(/\(\)$/, '');

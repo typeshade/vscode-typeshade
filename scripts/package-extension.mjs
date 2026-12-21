@@ -27,7 +27,9 @@
 //                         a .vsix can carry. `index.js` is the CommonJS bundle the desktop
 //                         tsserver requires, named by `main`; `index.web.js` is the ES module the
 //                         web tsserver worker imports, named by `browser`, and the web host reads
-//                         only `browser`.
+//                         only `browser`. `lib.typeshade.d.ts` is the ambient library beside
+//                         `index.js`, where a definition of an ambient name opens (the
+//                         compiler's change 0143).
 //   README.md, CHANGELOG.md
 //                         the extension's own, from packages/vscode-typeshade/
 //   LICENSE, NOTICE       the repository's, which the extension's directory does not have
@@ -73,6 +75,10 @@ copyFileSync(join(root, 'packages/tsserver-plugin/dist/index.js'), join(pluginDi
 copyFileSync(
   join(root, 'packages/tsserver-plugin/dist/index.web.js'),
   join(pluginDir, 'index.web.js'),
+);
+copyFileSync(
+  join(root, 'packages/tsserver-plugin/dist/lib.typeshade.d.ts'),
+  join(pluginDir, 'lib.typeshade.d.ts'),
 );
 writeFileSync(
   join(pluginDir, 'package.json'),

@@ -58,12 +58,12 @@ export function canvasWorkspace(active: string, manifest: Manifest | undefined):
 /** The vertex half a fragment-only file is compiled behind: three vertices at (-1,-1), (3,-1) and
  *  (-1,3) cover the clip square, and `uv` is that position in 0 to 1 from the bottom left. */
 export const FRAGMENT_PRELUDE = `class VsOut {
-  @builtin("position") pos: vec4
-  @location(0) uv: vec2
+  pos: builtin<"position">
+  uv: location<0, vec2>
 }
 
 @vertex
-export function fullscreen(@builtin("vertex_index") i: u32): VsOut {
+export function fullscreen(i: builtin<"vertex_index">): VsOut {
   const x = i === 1 ? 3. : -1.
   const y = i === 2 ? 3. : -1.
   return { pos: vec4(x, y, 0., 1.), uv: vec2(x * 0.5 + 0.5, y * 0.5 + 0.5) }

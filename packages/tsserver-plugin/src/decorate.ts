@@ -14,7 +14,6 @@ import type ts from 'typescript';
 import { createTypeshadeLanguageService, type TypeshadeLanguageService } from './compiler.js';
 import { DocumentSync, type SyncHost } from './documents.js';
 import { isTypeshadeFile } from './directive.js';
-import { referenceHints } from './inlay.js';
 import { withProgramNames } from './program-names.js';
 import {
   toClassifications,
@@ -76,6 +75,11 @@ export interface DecorateOptions {
    *  versions and the file list come from the language service host either way: `serverHost`
    *  has no counterpart for them. */
   readFrom?: ReadFrom;
+  /** The path of a file that holds the ambient library, `SHADE_DTS`, as text (the compiler's
+   *  change 0143). The service then reports a definition of an ambient name, `mix` or `f32`,
+   *  at this file, and the editor opens it there. Without it a definition of an ambient name
+   *  has no location. */
+  ambientLibUri?: string;
 }
 
 /**
@@ -125,6 +129,7 @@ export function decorate(
   const shade: TypeshadeLanguageService = withProgramNames(
     createTypeshadeLanguageService({
       readDocument: (uri) => sync?.readDocument(uri),
+      ambientLibUri: options.ambientLibUri,
     }),
   );
   sync = new DocumentSync(
@@ -481,18 +486,6 @@ export function decorate(
     return toClassifications(ctx, fileName, shade.getSemanticTokens(fileName, range));
   });
 
-  // ── inlay hints ──────────────────────────────────────────────────────────────────────────
-
-  // The `&` before each argument an `@inout` or `@out` parameter takes (the compiler's change
-  // 0040). The compiler delivers no inlay hint, so the plugin reads the qualifier off the
-  // callee's declaration in the syntax tsserver parsed (`inlay.ts`). TypeScript's own hints are
-  // not merged in: they come from the project's program, which is the wrong one for a shader.
-  override('provideInlayHints', (fileName, span, preferences) => {
-    if (!isShade(fileName)) return inner.provideInlayHints(fileName, span, preferences);
-    const sourceFile = sourceFileOf(fileName);
-    return sourceFile === undefined ? [] : referenceHints(typescript, sourceFile, span);
-  });
-
   // ── answered with nothing, because the project's program would answer from the wrong one ──
 
   override('getCodeFixesAtPosition', (fileName, start, end, codes, formatting, preferences) =>
@@ -503,6 +496,9 @@ export function decorate(
 
   nothingForShaders('getCombinedCodeFix', () => ({ changes: [] }), namedProperty('fileName'));
   nothingForShaders('getDocumentHighlights', () => undefined);
+  // The compiler delivers no inlay hint. The plugin gave one, `&` before each argument an
+  // `@inout` or `@out` parameter took, until the compiler removed both qualifiers (change 0142).
+  nothingForShaders('provideInlayHints', () => []);
   nothingForShaders('getApplicableRefactors', () => []);
   nothingForShaders('getEditsForRefactor', () => undefined);
   nothingForShaders('prepareCallHierarchy', () => undefined);

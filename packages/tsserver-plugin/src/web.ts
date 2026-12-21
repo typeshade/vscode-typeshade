@@ -14,7 +14,7 @@
 // Node imports: a browser bundle has no `process`, `Buffer` or `require`.
 
 import type ts from 'typescript';
-import { createPlugin } from './index.js';
+import { createPlugin } from './plugin.js';
 
 /**
  * The plugin factory the web tsserver calls.

@@ -1,7 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
+import { sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { compile, compileModule, packModule, reflect } from './compiler.js';
+import { compile, compileModule, packModule, reflect, type ModuleDecl } from './compiler.js';
 import { PreviewModel, shaderReader } from './model.js';
 
 const URI = 'file:///p/hello.shade.ts';
@@ -11,12 +12,12 @@ const URI = 'file:///p/hello.shade.ts';
 const SHADER = `"use typeshade"
 
 class VsOut {
-  @builtin("position") pos: vec4
-  @location(0) uv: vec2
+  pos: builtin<"position">
+  uv: location<0, vec2>
 }
 
 @vertex
-export function vs(@builtin("vertex_index") i: u32): VsOut {
+export function vs(i: builtin<"vertex_index">): VsOut {
   return { pos: vec4(f32(i), 0., 0., 1.), uv: vec2(0., 0.) }
 }
 
@@ -153,20 +154,28 @@ describe("the preview's module is the one compile() builds", () => {
   // read one or a module's `var`, and a static-only class became a struct. `packModule` reads
   // every field, the WGSL and the layouts among them, so the two manifests differ where the two
   // modules do.
-  const files = readdirSync(fileURLToPath(EXAMPLES)).filter((f) => f.endsWith('.shade.ts'));
+  // Every shader of the examples, which live one folder each (`gallery/<id>/`, `hosts/<id>/`).
+  const files = readdirSync(fileURLToPath(EXAMPLES), { recursive: true, encoding: 'utf8' })
+    .map((f) => f.split(sep).join('/'))
+    .filter((f) => f.endsWith('.shade.ts'))
+    .sort();
 
   it('reads a corpus with an override in it (the instrument)', () => {
     expect(files.length).toBeGreaterThan(50);
-    const overrides = files.filter((file) => {
+    const hasOverride = files.some((file) => {
       const uri = new URL(file, EXAMPLES).toString();
       const compiled = compile(readFromDisk(uri)!, { fileName: uri, readDocument: readFromDisk });
       return compiled.module !== undefined && reflect(compiled.module).overrides.length > 0;
     });
-    expect(overrides.length).toBeGreaterThan(0);
+    expect(hasOverride).toBe(true);
   });
 
   for (const file of files) {
-    it(file, () => {
+    it(file, async () => {
+      // The corpus is a hundred compiles with nothing awaited between them. Yield first, so the
+      // runner can answer vitest's worker messages: a long unbroken run of synchronous tests
+      // starves them, and a slow machine then fails with "Timeout calling onTaskUpdate".
+      await new Promise<void>((resolve) => setImmediate(resolve));
       const uri = new URL(file, EXAMPLES).toString();
       const text = readFromDisk(uri)!;
       const compiled = compile(text, { fileName: uri, readDocument: readFromDisk });
@@ -186,8 +195,9 @@ describe("the preview's module is the one compile() builds", () => {
           .split('\n')
           .filter((line) => line.trim() !== '')
           .sort();
-      if (file === 'inferred-returns.shade.ts') expect(lines(wgsl)).toEqual(lines(compiled.wgsl));
-      else expect(wgsl).toBe(compiled.wgsl);
+      if (file.endsWith('/inferred-returns.shade.ts')) {
+        expect(lines(wgsl)).toEqual(lines(compiled.wgsl));
+      } else expect(wgsl).toBe(compiled.wgsl);
     });
   }
 });
@@ -226,7 +236,8 @@ describe('a shader that imports another', () => {
     const preview = importing(new Map([[LIBRARY_URI, LIBRARY]]));
     const wgsl = preview.output(URI, 'wgsl');
     expect(wgsl?.diagnostics).toEqual([]);
-    expect(wgsl?.text).toContain('fn double(x: f32) -> f32');
+    // The compiler inlines the imported helper and folds the call, so the WGSL holds its result.
+    expect(wgsl?.text).toContain('return 4.0;');
 
     const reflection = JSON.parse(preview.output(URI, 'reflection')?.text ?? '') as {
       entries: { name: string }[];
@@ -289,6 +300,62 @@ describe('a shader that imports another', () => {
   });
 });
 
+describe("a shader that is a pure alias of another (the compiler's change 0126)", () => {
+  const TARGET_URI = 'file:///p/new/k.shade.ts';
+  /** The module the alias names: an entry, a binding no entry reads and a helper no one calls,
+   *  which a direct compile keeps and an ordinary import would leave out. */
+  const TARGET = `"use typeshade"
+
+declare const unused: uniform<f32>
+
+function helper(x: f32): f32 {
+  return x * 2.
+}
+
+@fragment
+export function fs(): location<0, vec4> {
+  return vec4(1., 0., 0., 1.)
+}
+`;
+  const ALIAS = `"use typeshade"\nexport * from './new/k.shade.ts'\n`;
+
+  it('shows the module it names, with every declaration a direct compile keeps', () => {
+    const files = new Map([[TARGET_URI, TARGET]]);
+    const preview = new PreviewModel({ readDocument: shaderReader((uri) => files.get(uri)) });
+    preview.setDocument(URI, ALIAS, 1);
+    const direct = new PreviewModel();
+    direct.setDocument(TARGET_URI, TARGET, 1);
+
+    expect(preview.output(URI, 'wgsl')?.diagnostics).toEqual([]);
+    expect(preview.entries(URI).map((entry) => entry.name)).toEqual(['fs']);
+    const bindings = (module: ModuleDecl | undefined): string[] =>
+      (module?.bindings ?? []).map((binding) => binding.name);
+    expect(bindings(preview.module(URI))).toEqual(['unused']);
+    expect(bindings(preview.module(URI))).toEqual(bindings(direct.module(TARGET_URI)));
+    expect(
+      preview
+        .module(URI)
+        ?.funcs.map((fn) => fn.name)
+        .sort(),
+    ).toEqual(['fs', 'helper']);
+  });
+
+  it('reports a mistake in the module it names, and recovers', () => {
+    const files = new Map([[TARGET_URI, TARGET.replace('x * 2.', 'nope(x)')]]);
+    const preview = new PreviewModel({ readDocument: shaderReader((uri) => files.get(uri)) });
+    preview.setDocument(URI, ALIAS, 1);
+    const diagnostics = preview.output(URI, 'wgsl')?.diagnostics ?? [];
+    expect(diagnostics.map((d) => d.code)).toEqual(['TS8004']);
+    // At the file and line the mistake is written in, not at the alias.
+    expect(diagnostics[0]?.uri).toBe(TARGET_URI);
+    expect(diagnostics[0]?.range.start.line).toBe(5);
+    expect(preview.module(URI)).toBeUndefined();
+    // The model builds the module again when the file it names changes where it does not hold it.
+    files.set(TARGET_URI, TARGET);
+    expect(preview.entries(URI).map((entry) => entry.name)).toEqual(['fs']);
+  });
+});
+
 describe("a shader that imports a package's by the package's name (the compiler's change 0024)", () => {
   const ROOT = 'file:///p/node_modules/shade-lib/';
   /** `shade-lib` installed beside the shader, publishing {@link LIBRARY} under the `typeshade`
@@ -318,7 +385,7 @@ describe("a shader that imports a package's by the package's name (the compiler'
     preview.setDocument(URI, IMPORTER.replace('./lib.shade.js', 'shade-lib'), 1);
     const wgsl = preview.output(URI, 'wgsl');
     expect(wgsl?.diagnostics).toEqual([]);
-    expect(wgsl?.text).toContain('fn double(x: f32) -> f32');
+    expect(wgsl?.text).toContain('return 4.0;');
     expect(preview.entries(URI).map((entry) => entry.name)).toEqual(['fs']);
     const module = preview.module(URI);
     expect(compileModule(module!, { precision: 'f32' }).fns.fs?.()).toBe(4);

@@ -74,9 +74,9 @@ id first, then the pull request that did the work.
 - 0016: a host file calls a `@compute` entry and draws a full-screen `@fragment` entry through
   the host view: the skill's host section (SKILL.md) gains the draw beside the helper call and
   the entry call, and references/host.md says how the bindings object is typed, what a
-  `Resident` keeps on the device and in what order the calls run, where an entry runs and what
-  `configure` orders, and what a draw draws into and on which tier; `HOST_IMPORT_PROJECT` gains a
-  compute module, a fragment module, the views the pin writes for them and `gpu.ts`, which the
+  device-held array (the runtime's handle at that pin) keeps and in what order the calls run,
+  where an entry runs and what `configure` orders, and what a draw draws into and on which tier;
+  `HOST_IMPORT_PROJECT` gains a compute module, a fragment module, the views the pin writes for them and `gpu.ts`, which the
   tsserver test type-checks with the pinned compiler linked as `node_modules/typeshade`, a missing
   binding and a missing uniform field being TypeScript's own TS2769 and TS2741; docs/design.md's
   host-side paragraph says what the fixture pins, handled in #32.
@@ -88,10 +88,10 @@ id first, then the pull request that did the work.
   compiler proves its iterations independent: the skill's compute section (SKILL.md) gains the
   kernel function beside the `@compute` entry, with an example the skill test compiles, and its
   host section the call; references/host.md says what a kernel function is, how the call is
-  typed and awaited, what a `Resident` of its array does, and which tier runs it;
+  typed and awaited, what a device-held handle of its array did, and which tier runs it;
   references/diagnostics.md's `TS8070` row already said what the pin says; `HOST_IMPORT_PROJECT`
   gains a module of kernel functions, the view the pin writes for it and `kernel.ts`, which the
-  tsserver test type-checks with a `Float32Array` (a promise) and with a `Resident` (`void`), and
+  tsserver test type-checks with a `Float32Array` (a promise) and with a device-held array (`void`), and
   the fixture's other views take the default export every view now carries, handled in #33.
 - 0024: a shader file imports a package's shader module by the package's name: the readers
   that served only a file beginning with the directive serve a `package.json` too (the
@@ -178,8 +178,8 @@ id first, then the pull request that did the work.
 - 0047: `array<T, N>()` is the zero value of a fixed-size array: references/language.md's
   Constructors line names `array<u32, 32>()` beside `vec3()`, handled in the pull request that
   pins the compiler at e56b886.
-- 0053: `Geometry.vertices` and `Geometry.indices` accept resident buffers: references/host.md
-  names the accepted `Resident` types and their device residency, handled in #47.
+- 0053: `Geometry.vertices` and `Geometry.indices` accept device-held buffers: references/host.md
+  named the accepted device-held types of that pin and their device residency, handled in #47.
 - 0057: an `override<u32>` may set a compute dimension and a workgroup array's outer length:
   SKILL.md and references/language.md document the source form; references/host.md shows host
   selection through `compute(..., { constants })`, `workgroupShape` and the WebGL2 limitation,
@@ -188,7 +188,7 @@ id first, then the pull request that did the work.
   `typeshade/fuse`: SKILL.md's kernel-function passage gains the shader side of a chain, and its
   host section gains the call, the `typeshade({ fuse: true })` option, what lets a call join a
   group, the report and its `why`, scratch arrays, the tiers and the refusals inside the body;
-  references/host.md gains the `fuse` bullet beside `Resident`, a section with the same parts in
+  references/host.md gains the `fuse` bullet beside the device-held handle of that pin, a section with the same parts in
   full, and the fuse scope beside the load-time emitter in the program runtime section;
   references/diagnostics.md is unchanged, since 0058 adds no diagnostic code, handled in the pull
   request that pins the compiler at 5fb79c7.
@@ -213,7 +213,7 @@ id first, then the pull request that did the work.
 
 - 0084: pin `3b40e065e17fd4d6929d4c30ab45656da73f0fcd` includes
   typeshade/typeshade#743 and its public host example. The skill and host/language references
-  teach `entry(bindings, workgroups, { constants })`, authored defaults, direct and Resident
+  teach `entry(bindings, workgroups, { constants })`, authored defaults, direct and device-held
   return types, device plans, normalized caches, owner-selected fp64, limits and report shapes.
   A complete shader/host example covers the last partial group and CPU/WebGL2 behavior.
   The references also correct stale one-dimensional-only and automatic-fp64 wording against
@@ -238,6 +238,45 @@ id first, then the pull request that did the work.
   changing the reported results.
 - 0099: the reference documents bare return and fall-through for optional results, including
   null-only and three-state values. The compiler owns the corresponding diagnostic filtering.
+- 0050: `texture.write()` joins `texture.read()` in references/host.md (data, layer, mip level, origin, size). The webview keeps its queue path, since the proposal leaves the editor's use of it open. Handled in #68.
+- 0106: swizzle assignment: the skill's assignment-target and TS8018 text, and the examples the skill test compiles. Handled in #68.
+- 0107: numerics(...), the numerics option and TS8078 are named nowhere in the skill or the docs, and 0131 removes them. No work beyond the check, which found none. Handled in #68.
+- 0108: a host view carries the author's JSDoc: references/host.md quotes it so, and the tsserver fixtures are the views `tshc sync` writes at the pin. A test asserts the hover on `render` in a host file is the author's comment alone. Handled in #68.
+- 0109: host classes: references/host.md says what an exported class is in a host file. The tsserver fixtures have no class module, so no fixture changed. Handled in #68.
+- 0110: class consistency: the skill's class and kernel-function text says a changing method on an element works. Handled in #68.
+- 0112: one spelling per builtin: the skill's builtin list names the kept spellings. The editor takes its completions from the compiler, so a new MCP test pins `pow` as `Math.pow` only, `arrayLength` absent and `select` kept. This repository has no snippets or grammar. Handled in #68.
+- 0116: the host type family: the tsserver fixtures use the `f32` and `vec3` host types and the views the pin writes; references/host.md follows. Handled in #68.
+- 0117: subgroup operations: the editor serves the declarations through the ambient library, and a tsserver test checks that `subgroupAdd` compiles clean and hovers with the compiler's text. The builtin completions list the subgroup ids. Handled in #68.
+- 0118: fuse group tier: references/host.md lists the new report fields. No fuse report fixture exists in packages. Handled in #68.
+- 0119: subgroup reduction variant: nothing an author writes changes. The skill names no kernel lowering detail that moved, so no edit. Handled in #68.
+- 0121: fuse group dispatch counts: references/host.md names the group count. No fuse report fixture exists in packages. Handled in #68.
+- 0122: portable fuse origin: the check found no caller to migrate and no text that the pin makes false. Handled in #68.
+- 0123: f64 module constants: the module-constant text in references/language.md, and a tsserver test for the hover `const TAU: f64` and the single TS8036 on `exp(f64(2))`. Handled in #68.
+- 0124: the debug launch step budget: the MCP `run` tool starts an entry (or a helper without arguments) through `startDebugSessionFromConfig` with `maxSteps`, and `resolveInvocation` is retired. A helper called with positional arguments keeps `startDebugSession` and `resolveBindings`, since a launch configuration has no `args`. New tests: a runaway entry ends with "reached 1000 statements", and an invalid budget is refused. This repository has no debug adapter code to change: Run Entry uses `compileModule`. docs/agents.md §3.4 and docs/design.md §5 follow. Handled in #68.
+- 0125: optional empty bindings: a new `solid.shade.ts` fixture with its view, a host call without a binding, and an assertion that `fs(canvas)` with missing required bindings is TS2554. Handled in #68.
+- 0126: the pure shader alias: two model tests: an alias keeps the target's entries, unused binding and uncalled helper as a direct compile does, and a mistake in the target is reported at the target's uri and line. Handled in #68.
+- 0127: bare uniforms on WebGL: the MCP fixture that expected a backend refusal now uses `texture1d` (TS8015), and a new test checks that BARE_UNIFORM compiles clean with `tint_block_` in its GLSL. Handled in #68.
+- 0128: fuse scratch report: references/host.md names the metrics and what a missing value means. No fuse report fixture exists in packages. Handled in #68.
+- 0129: failure propagation through queued calls: references/host.md says how a failure reaches later calls and how to recover. Handled in #68.
+- 0130: stage attributes: the skill's references show them. The TS1206 filter lives in the compiler, and the FALSE_POSITIVE_CODES test passes. Every shader literal in the fixtures moved to the current attribute forms with `tshc migrate`. Handled in #68.
+- 0131: numerics removed: the skill and the docs name no numerics(...), numerics option or TS8078. No work. Handled in #68.
+- 0135: entry IO inferred from the WGSL: references/language.md says every IO field carries a location or a builtin. The fixtures use `location<0, vec4>` and `builtin<"position">`. Handled in #68.
+- 0136: every for loop is counted and an entry may return a value: references/language.md follows. Handled in #68.
+- 0137: the qualifier before the parameter: no work. `@inout` and `@out` are refused at this pin (change 0142, TS8073), the skill says so, and the editor's `&` inlay hint went with them (inlay.ts removed, `provideInlayHints` answers an empty list, docs/design.md §3 and §6 follow). Handled in #68.
+- 0143: go to definition on a built-in name: the plugin build writes `lib.typeshade.d.ts` from the bundled `SHADE_DTS`, the plugin passes its uri as `ambientLibUri`, and a tsserver test shows go to definition on `mix` landing on its declaration there. The plugin factory moved to `plugin.ts` so the web bundle carries no `node:` import. docs/design.md §3 follows. Handled in #68.
+- 0150: `select` evaluates all three arguments left to right and `?:` one arm: SKILL.md and references/language.md. Handled in #68.
+- 0156: the optimizer makes no refused constant: references/language.md and the TS8003 row of references/diagnostics.md follow. Handled in #68.
+- 0168: constants written in place compile (a crossed clamp, a division by a constant zero, a shift past the width): references/language.md, with the TS8003 row corrected. Handled in #68.
+- 0169: a module constant or variable with a run-time value: references/language.md follows. Handled in #68.
+- 0177: mip levels of a runtime texture: references/host.md covers `device.texture()` mip options, `generateMipmaps`, `view()`, `device.sampler()` mip filter and clamps, and `read({ mipLevel })`. Handled in #68.
+- 0178: GLSL uniform struct blocks: references/host.md says how a WebGL2 host binds the per-binding block and names `glslBlock` in the `reflect()` fields. No GLSL block fixture existed in packages. Handled in #68.
+- 0179: the compiler entry for a Node consumer: the skill's compile() and reflect() text imports from `typeshade/compiler`. Handled in #68.
+- 0184: host view doc comments read like a library: references/host.md and the hover assertion under 0108. Handled in #68.
+- 0186: compressed texture blocks: references/host.md gains the compressed texture bullet and `device.textureCompression`. Handled in #68.
+- 0187: compact shader text in production: no work. The editor reads the ambient library and never the emitted text. Handled in #68.
+- 0189: `select` and `?:` initializer inference: the literal-typing bullets in references/language.md. Handled in #68.
+- 0138: the host resources `array()`, `zeros()`, `uniform()` and `Buffer` replace `resident` and `Resident`: the tsserver fixtures use them and the views the pin writes, the skill's host and fuse text names `Buffer` with `set()`, `read()` and `dispose()`, and the history entries of this file that named the removed handle say what it was at that pin. Handled in #68.
+- 0142: objects are references and `@inout` and `@out` are refused (TS8073): the skill says so, the REFERENCES fixtures of the plugin and the MCP server show a function that writes the caller's object, the hover tests assert the compiler's new text, and the `&` inlay hint is removed with `inlay.ts` and its tests. Handled in #68.
 
 This adoption updates the compiler source pin and documentation. Publishing extension or npm
 packages is a separate release; this record does not claim publication.

@@ -3,7 +3,7 @@
 Status: **proposal**, with all three built and tested in the pull request that adds this file,
 and `@typeshade/mcp` on npm since 2026-09-23 (§6). The owner answered its open questions on
 the same day, taking every suggestion (§8). The pinned compiler is `typeshade/typeshade` at
-`3e1e8420`, as in `docs/design.md`. Every claim about the compiler names the file it comes from,
+`7f4317a9`, as in `docs/design.md`. Every claim about the compiler names the file it comes from,
 and every claim about another tool names where it was checked, because the tools this document
 compares move faster than the compiler does.
 
@@ -167,19 +167,21 @@ has said where the project is.
 
 `run` uses `typeshade/debug`, the engine `docs/design.md` §5 gives the debug adapter, so a
 result is the compiler's own reference, at f32 by default because that is what a GPU computes
-(`docs/debugging.md` §5 decision 6 in the compiler). It does not use the adapter's one call,
-`startDebugSessionFromConfig`, because that call takes no step budget, and an unattended server
-must not be held by a run that does not finish. The compiler bounds no loop's trips: a `for`
-may count to a runtime value and a `while` is an open loop (typeshade/typeshade#209). Even when
-it capped each loop at 256 trips it did not cap their product: three nested loops of 256 compile
-clean and took 30.8 s through that call at the compiler's `bbf3eff`, and a fourth nest would take
-hours. So `run` calls the two public
-resolvers that call is built from, `resolveInvocation` and `resolveBindings`, then
-`startDebugSession` with `maxSteps` of two million statements, which a real shader stays far
-below; the three nested loops reach it in about 1.6 s and end with the engine's own sentence.
-The compiler is asked to accept `maxSteps` in the launch configuration
-([typeshade/typeshade#215](https://github.com/typeshade/typeshade/issues/215)), which would let
-the server make the one call (§8, item 2).
+(`docs/debugging.md` §5 decision 6 in the compiler). An unattended server must not be held by a
+run that does not finish. The compiler bounds no loop's trips: a `for` may count to a runtime
+value and a `while` is an open loop (typeshade/typeshade#209). Even when it capped each loop at
+256 trips it did not cap their product: three nested loops of 256 compile clean and took 30.8 s
+at the compiler's `bbf3eff`, and a fourth nest would take hours. So every run has a budget of
+two million statements, which a real shader stays far below; the three nested loops reach it in
+about 1.6 s and end with the engine's own sentence.
+
+The budget is the compiler's. Compiler change 0124 adds `DebugLaunchConfig.maxSteps`, a positive
+integer that `startDebugSessionFromConfig` checks before it starts the session and hands to the
+engine unchanged; omitted, it means no budget. The pin `7f4317a9` carries it. So `run` makes the
+adapter's one call, `startDebugSessionFromConfig`, with `maxSteps` in the launch configuration,
+and no longer rebuilds an entry's call from `resolveInvocation` (§8, item 2). A helper with
+positional arguments still resolves its bindings with `resolveBindings` and starts with
+`startDebugSession`, since a launch configuration has no `args`. An invalid budget is the compiler's own `DebugConfigError`.
 
 GPU-only intrinsics (derivatives, texture reads) have no CPU value, and the engine refuses them
 unless stand-ins are asked for. The server keeps the engine's default and its reason, "a
@@ -188,7 +190,7 @@ run that used a stand-in says which.
 
 A helper takes positional arguments, checked against its parameters before anything runs, so a
 `vec3` passed for a `vec2` is a sentence rather than a `NaN` in the result. An entry point takes
-its inputs keyed by `@builtin` id, which is the launch configuration's own shape.
+its inputs keyed by `builtin<"id">`, which is the launch configuration's own shape.
 
 ### 3.5 The vocabulary is the compiler's, and a foreign name is translated
 
@@ -196,7 +198,7 @@ its inputs keyed by `@builtin` id, which is the launch configuration's own shape
 signatures out of `SHADE_DTS`, so it cannot disagree with the editor and needs no change when a
 builtin is added. What it adds is for the way models write shaders: they reach first for the
 names they have read most, which are GLSL's and HLSL's. `FOREIGN_NAMES` maps 112 of
-those to TypeShade's (`lerp` to `mix`, `gl_FragCoord` to `@builtin("position")`, `fmod` to the
+those to TypeShade's (`lerp` to `mix`, `gl_FragCoord` to `builtin<"position">`, `fmod` to the
 `%` operator). The table began in this server and is the compiler's now (compiler
 `src/compiler/ts/foreign-names.ts`), because the compiler's refusal of `lerp` names `mix` from
 it. `docs` answers a foreign name with that refusal's own sentence (`foreignNameRemedy`,
@@ -441,8 +443,9 @@ rather than a list of what is waiting.
    inert until it existed. §6 is how, and 0.1.0 was published the same day.
 2. ~~**Should `startDebugSessionFromConfig` take `maxSteps`?**~~ **Decided 2026-09-23: yes, as
    an issue on the compiler**, filed as
-   [typeshade/typeshade#215](https://github.com/typeshade/typeshade/issues/215). When a pin
-   carries it, `run` makes the adapter's one call (§3.4).
+   [typeshade/typeshade#215](https://github.com/typeshade/typeshade/issues/215), and implemented
+   as compiler change 0124, which the pin `7f4317a9` carries. `run` makes the adapter's one call
+   with the budget in its launch configuration (§3.4).
 3. ~~**A call across two shader files reports `TS8004` at this pin**~~, from the service and from
    `compile()` alike: both analyse one file, and the compiler's multi-file form,
    `compileTsSources`, is not on its public surface (`src/__api__/surface.md` does not list it).

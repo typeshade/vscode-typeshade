@@ -1,14 +1,20 @@
+import { readFileSync } from 'node:fs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
+  AMBIENT,
   BROKEN,
+  BUILTIN,
   CLEAN,
   CLEAN_WITHOUT_DIRECTIVE,
+  F64,
   HOST_IMPORT_PROJECT,
   INFERRED_PROJECT,
   PROJECT,
   REFERENCES,
+  SUBGROUP,
 } from './fixtures.js';
 import {
+  AMBIENT_LIB,
   Harness,
   linkCompiler,
   removeFixture,
@@ -153,12 +159,12 @@ describe('the plugin, in a real tsserver', () => {
     expect(body?.documentation ?? '').not.toContain('```');
   });
 
-  it('answers a hover no TypeScript program could, inside @builtin("', async () => {
-    // The contrast the split test cannot draw. Inside the string of a `@builtin(...)` the
+  it('answers a hover no TypeScript program could, inside builtin<"', async () => {
+    // The contrast the split test cannot draw. Inside the string of a `builtin<...>` the
     // service describes the WGSL builtin; a bare server has nothing to say about a position
     // inside a string literal at all.
     server.open('builtin.shade.ts');
-    const at = { file: server.file('builtin.shade.ts'), ...Harness.at(3, 14) };
+    const at = { file: server.file('builtin.shade.ts'), ...find(BUILTIN, 3, 'sition') };
     const body = await server.request<{ displayString?: string; documentation?: string }>(
       'quickinfo',
       at,
@@ -176,41 +182,34 @@ describe('the plugin, in a real tsserver', () => {
     expect(bare?.documentation ?? '').not.toContain('clip-space');
   });
 
-  it('hovers a qualified parameter and its function as the compiler writes them (compiler 0040)', async () => {
-    // The editor's TypeScript sees `@inout w: f32` as `w: f32`; the qualifier and the sentence
-    // about the caller's place are the compiler's, and the bare server has neither.
+  it('hovers a parameter whose object the function writes, as the compiler says it (compiler 0142)', async () => {
+    // The editor's TypeScript sees `p: Pair` and nothing more; the sentence that the function
+    // writes the caller's object is the compiler's, and the bare server has none of it.
     server.open('references.shade.ts');
     const file = server.file('references.shade.ts');
+    const at = find(REFERENCES, 7, 'p: Pair');
     const parameter = await server.request<{ displayString?: string; documentation?: string }>(
       'quickinfo',
-      { file, ...find(REFERENCES, 2, 'w: f32') },
+      { file, ...at },
     );
-    expect(parameter?.displayString).toBe('(parameter) @inout w: f32');
-    expect(parameter?.documentation ?? '').toContain("Names the caller's place");
-    const output = await server.request<{ displayString?: string }>('quickinfo', {
-      file,
-      ...find(REFERENCES, 6, 'c: f32'),
-    });
-    expect(output?.displayString).toBe('(parameter) @out c: f32');
-    const call = await server.request<{ displayString?: string }>('quickinfo', {
-      file,
-      ...find(REFERENCES, 26, 'lift'),
-    });
-    expect(call?.displayString).toBe('function lift(@inout w: f32, k: f32): void');
+    expect(parameter?.displayString).toBe('(parameter) p: Pair');
+    expect(parameter?.documentation ?? '').toContain(
+      "The caller's object: this function writes it.",
+    );
 
     const bare = await withBareServer(PROJECT, async (s) => {
       s.open('references.shade.ts');
-      return s.request<{ displayString?: string }>('quickinfo', {
+      return s.request<{ documentation?: string }>('quickinfo', {
         file: s.file('references.shade.ts'),
-        ...find(REFERENCES, 26, 'lift'),
+        ...at,
       });
     });
-    expect(bare?.displayString ?? '').not.toContain('@inout');
+    expect(bare?.documentation ?? '').not.toContain("The caller's object");
   });
 
   it('hovers a local whose integer type a constructor argument decides (compiler 0036, 0037)', async () => {
     server.open('references.shade.ts');
-    const at = find(REFERENCES, 30, 'objectIndex');
+    const at = find(REFERENCES, 31, 'objectIndex');
     const withPlugin = await server.request<{ displayString?: string }>('quickinfo', {
       file: server.file('references.shade.ts'),
       ...at,
@@ -226,33 +225,12 @@ describe('the plugin, in a real tsserver', () => {
     expect(bare?.displayString).toBe('let objectIndex: number');
   });
 
-  it('shows & before each argument an @inout or @out parameter takes (compiler 0040)', async () => {
-    // The compiler delivers no inlay hint (0040, deviation 7); the plugin reads the qualifier
-    // off the callee's declaration. A bare server has no hint to give: the source marks nothing.
-    server.open('references.shade.ts');
-    const hints = await server.request<
-      { text: string; position: { line: number; offset: number }; kind?: string }[]
-    >('provideInlayHints', {
-      file: server.file('references.shade.ts'),
-      start: 0,
-      length: REFERENCES.length,
-    });
-    expect((hints ?? []).map((hint) => hint.text)).toEqual(['&', '&', '&', '&']);
-    expect((hints ?? []).map((hint) => hint.position)).toEqual([
-      find(REFERENCES, 12, 'w, 1.'),
-      find(REFERENCES, 26, 'x, 2.'),
-      find(REFERENCES, 27, 'x)'),
-      find(REFERENCES, 29, 's)'),
-    ]);
-    expect((hints ?? []).every((hint) => hint.kind === 'Parameter')).toBe(true);
-  });
-
   it("reports a read before an assignment as the compiler's TS8075, never TS2454 (compiler 0043)", async () => {
-    // The service's own TypeScript program, which knows `f32`, reads `add(x, 1., s)` as a read of
-    // `s` before it is assigned (TS2454); the `@out` parameter in fact assigns it. The compiler's
-    // analysis knows that, and its TS8075 replaces TS2454 in the editor. No bare-server contrast
-    // is drawn here: a server with no plugin does not know `f32`, and TypeScript reports no
-    // TS2454 on a local whose type did not resolve.
+    // The service's own TypeScript program, which knows `f32`, reports a read of a local before
+    // it is assigned as TS2454. The compiler's TS8075 replaces it in the editor, and a local
+    // assigned before it is read (`s` in `references.shade.ts`) is reported by neither. No
+    // bare-server contrast is drawn here: a server with no plugin does not know `f32`, and
+    // TypeScript reports no TS2454 on a local whose type did not resolve.
     server.open('references.shade.ts');
     server.open('unassigned.shade.ts');
     expect(all(await server.diagnostics('references.shade.ts'))).toEqual([]);
@@ -261,24 +239,26 @@ describe('the plugin, in a real tsserver', () => {
     expect(withPlugin[0]?.text).toContain('"s" is read here before it is assigned');
   });
 
-  it('offers the attribute vocabulary, and the builtin ids inside @builtin("', async () => {
+  it('offers the attribute vocabulary, and the builtin ids inside builtin<"', async () => {
     server.open('clean.shade.ts');
     const attributes = await server.completions('clean.shade.ts', Harness.at(10, 0));
     expect(attributes).toContain('@fragment');
 
-    // Inside the string of a `@builtin(...)`, the service offers the WGSL builtin vocabulary,
-    // which is the completion no TypeScript program could produce: all sixteen ids (fifteen
-    // before the compiler added `primitive_index`), because a struct field has no enclosing
-    // stage to filter them by. A bare server offers the string's own text and nothing else.
+    // Inside the string of a `builtin<...>`, the service offers the WGSL builtin vocabulary,
+    // which is the completion no TypeScript program could produce: all eighteen ids (sixteen
+    // before the compiler added the subgroup ids, change 0117), because a struct field has no
+    // enclosing stage to filter them by. A bare server offers the string's own text and nothing
+    // else.
     server.open('builtin.shade.ts');
-    const builtins = await server.completions('builtin.shade.ts', Harness.at(3, 12));
+    const builtins = await server.completions('builtin.shade.ts', find(BUILTIN, 3, 'position'));
     expect(builtins).toContain('vertex_index');
     expect(builtins).toContain('position');
-    expect(builtins).toHaveLength(16);
+    expect(builtins).toContain('subgroup_invocation_id');
+    expect(builtins).toHaveLength(18);
 
     const bare = await withBareServer(PROJECT, async (s) => {
       s.open('builtin.shade.ts');
-      return s.completions('builtin.shade.ts', Harness.at(3, 12));
+      return s.completions('builtin.shade.ts', find(BUILTIN, 3, 'position'));
     });
     expect(bare).not.toContain('vertex_index');
   });
@@ -530,6 +510,79 @@ describe('the plugin, in a real tsserver', () => {
     expect(all(await server.diagnostics('uses-package.shade.ts'))).toEqual([]);
   });
 
+  it('goes to the definition of an ambient name, in the library file beside the plugin (compiler 0143)', async () => {
+    // The plugin names the file the build writes, `lib.typeshade.d.ts`, as the service's
+    // `ambientLibUri`, so a definition of `mix` lands on its declaration there, one location for
+    // each overload. A bare server knows no `mix` and finds no definition at all.
+    server.open('ambient.shade.ts');
+    const at = find(AMBIENT, 3, 'mix');
+    type Definitions = { definitions?: { file: string; start: { line: number } }[] };
+    const body = await server.request<Definitions>('definitionAndBoundSpan', {
+      file: server.file('ambient.shade.ts'),
+      ...at,
+    });
+    const definitions = body?.definitions ?? [];
+    expect(definitions.length).toBeGreaterThan(0);
+    const lines = readFileSync(AMBIENT_LIB, 'utf8').split('\n');
+    for (const definition of definitions) {
+      expect(definition.file).toBe(AMBIENT_LIB);
+      expect(lines[definition.start.line - 1]).toMatch(/^declare function mix\b/);
+    }
+
+    const bare = await withBareServer(PROJECT, async (s) => {
+      s.open('ambient.shade.ts');
+      return s.request<Definitions>('definitionAndBoundSpan', {
+        file: s.file('ambient.shade.ts'),
+        ...at,
+      });
+    });
+    expect(bare?.definitions ?? []).toEqual([]);
+  });
+
+  it('serves the subgroup functions of the ambient library (compiler 0117)', async () => {
+    // `subgroupAdd` is declared in the ambient library the service type-checks against, so the
+    // call is clean and its hover is the compiler's sentence. A bare server knows no
+    // `subgroupAdd` and has nothing to say about it.
+    server.open('subgroup.shade.ts');
+    expect(all(await server.diagnostics('subgroup.shade.ts'))).toEqual([]);
+    const at = find(SUBGROUP, 6, 'subgroupAdd');
+    const info = await server.request<{ displayString?: string; documentation?: string }>(
+      'quickinfo',
+      { file: server.file('subgroup.shade.ts'), ...at },
+    );
+    expect(info?.displayString ?? '').toContain('subgroupAdd<f32>(value: f32): f32');
+    expect(info?.documentation ?? '').toContain('the lanes of the subgroup');
+
+    const bare = await withBareServer(PROJECT, async (s) => {
+      s.open('subgroup.shade.ts');
+      return s.request<{ documentation?: string }>('quickinfo', {
+        file: s.file('subgroup.shade.ts'),
+        ...at,
+      });
+    });
+    expect(bare?.documentation ?? '').not.toContain('subgroup');
+  });
+
+  it('hovers an f64 module constant, and refuses one that calls a builtin with no f64 form (compiler 0123)', async () => {
+    // The constant's type is the compiler's: TypeScript alone would not know `f64`. A constant
+    // that calls `exp` on an `f64` is the compiler's TS8036, once, since `exp` is not one of the
+    // ten builtins an `f64` constant may call.
+    server.open('f64.shade.ts');
+    expect(all(await server.diagnostics('f64.shade.ts'))).toEqual([]);
+    const info = await server.request<{ displayString?: string }>('quickinfo', {
+      file: server.file('f64.shade.ts'),
+      ...find(F64, 2, 'TAU'),
+    });
+    expect(info?.displayString).toBe('const TAU: f64');
+
+    server.reopen('f64.shade.ts', F64.replace('sqrt(f64(2))', 'exp(f64(2))'));
+    const refused = await server.diagnostics('f64.shade.ts');
+    expect(summarize(all(refused))).toEqual(['8036/typeshade@4']);
+    expect(refused.semantic[0]?.text).toContain('exp has no emulated-double form');
+    server.reopen('f64.shade.ts', F64);
+    expect(all(await server.diagnostics('f64.shade.ts'))).toEqual([]);
+  });
+
   it('reports the real errors in an untitled editor, whose name has no extension', async () => {
     // VS Code opens an untitled editor under a name with no extension, `^/untitled/...` on the
     // desktop and `/untitled/...` on the web. The service's own program left such a file out and
@@ -646,7 +699,7 @@ describe('the fixture with a real error', () => {
   });
 });
 
-describe('a host file that imports a shader through its host view (compiler 0009, 0013 and 0016)', () => {
+describe('a host file that imports a shader through its host view (compiler 0009, 0013, 0016 and 0138)', () => {
   let dir: string;
   let server: Harness;
 
@@ -676,14 +729,15 @@ describe('a host file that imports a shader through its host view (compiler 0009
     expect(wrong.semantic.every((d) => d.source !== 'typeshade')).toBe(true);
   });
 
-  it('types a compute entry call and a draw against their views (compiler 0016)', async () => {
+  it('types a compute entry call and a draw against their views (compiler 0016, 0125)', async () => {
     server.open('gpu.ts');
     expect(all(await server.diagnostics('gpu.ts'))).toEqual([]);
 
     // The bindings object is typed exactly, so a binding the call leaves out is TypeScript's own
     // error at the host's line, and so is a field a draw's uniform leaves out. The clean pass
-    // above also shows `Resident` resolving through `typeshade/runtime`: unresolved, the first
-    // overload would take a plain array and return void, and `read` would be a type error.
+    // above also shows `Buffer` resolving through `typeshade/runtime/internal`: unresolved, the
+    // overload that queues would take any value and return void, and `queued` would not tell the
+    // two calls apart.
     server.reopen(
       'gpu.ts',
       HOST_IMPORT_PROJECT['gpu.ts']
@@ -693,16 +747,40 @@ describe('a host file that imports a shader through its host view (compiler 0009
     const wrong = await server.diagnostics('gpu.ts');
     expect(wrong.semantic.map((d) => d.code)).toEqual([2769, 2741]);
     expect(wrong.semantic.every((d) => d.source !== 'typeshade')).toBe(true);
+
+    // A draw that reaches no binding takes no bindings argument (`solid(canvas)` above, change
+    // 0125), and one that reaches a binding still needs it: leaving it out is TS2554.
+    server.reopen(
+      'gpu.ts',
+      HOST_IMPORT_PROJECT['gpu.ts'].replace(
+        'fs(canvas, { frame: { time: 0, scale: 0.02 } })',
+        'fs(canvas)',
+      ),
+    );
+    expect((await server.diagnostics('gpu.ts')).semantic.map((d) => d.code)).toEqual([2554]);
   });
 
-  it('types a kernel function call with a Float32Array and with a Resident (compiler 0013)', async () => {
+  it('types a kernel function call with a Float32Array and with a Buffer (compiler 0013, 0138, 0184)', async () => {
     server.open('kernel.ts');
     expect(all(await server.diagnostics('kernel.ts'))).toEqual([]);
 
-    // A call whose written arrays are all resident only queues, so the view types it `void`,
+    // The view carries the author's comment on `render`, and nothing else, so TypeScript's hover
+    // over the call shows it as a library's comment (changes 0108 and 0184).
+    const text = HOST_IMPORT_PROJECT['kernel.ts'];
+    const line = text.split('\n').findIndex((l) => l.includes('render(k, 64, img)'));
+    const hover = await server.request<{ documentation?: string }>('quickinfo', {
+      file: server.file('kernel.ts'),
+      ...find(text, line, 'render'),
+    });
+    expect(hover?.documentation).toBe(
+      'Fills `out` with the height field, one value for each texel.',
+    );
+
+    // A call whose written arrays are all `Buffer`s only queues, so the view types it `void`,
     // and one given a Float32Array reads the array back, so it is a promise: awaiting the one
     // and dropping the other are TypeScript's own errors at the host's line. So is a plain
-    // array where the loop's `array<f32>` takes a Float32Array.
+    // array where the loop's `array<f32>` takes a Float32Array or a `Buffer`, which no overload
+    // of `total` accepts (TS2769).
     server.reopen(
       'kernel.ts',
       HOST_IMPORT_PROJECT['kernel.ts']
@@ -710,11 +788,11 @@ describe('a host file that imports a shader through its host view (compiler 0009
         .replace('total(dev)', 'total([1, 2, 3])'),
     );
     const wrong = await server.diagnostics('kernel.ts');
-    expect(wrong.semantic.map((d) => d.code)).toEqual([2322, 2345]);
+    expect(wrong.semantic.map((d) => d.code)).toEqual([2322, 2769]);
     expect(wrong.semantic.every((d) => d.source !== 'typeshade')).toBe(true);
   });
 
-  it('types direct, Resident and planned entry constants through the generated view (compiler 0084)', async () => {
+  it('types direct, Buffer and planned entry constants through the generated view (compiler 0084)', async () => {
     server.open('overrides.ts');
     expect(all(await server.diagnostics('overrides.ts'))).toEqual([]);
 

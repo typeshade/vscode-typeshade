@@ -1,10 +1,13 @@
 # TypeShade in the editor: architecture and decisions
 
-Status: **proposal** for review. The pinned compiler is `typeshade/typeshade` at `3e1e8420`
-(2026-10-27 UTC), integrating nullable values (0098) and optional implicit returns (0099).
-The pin also includes fixed-array destructuring, optional fields and parameters, and the
-corrected last-logical-iteration result for fused reductions.
-These changes preserve the language-service mappings in §3. Until then this line named `45ec661` (2026-10-05). The document was first written against `3c0a2d7`, then against `a2240e0` (#51, 2026-09-15) plus three
+Status: **proposal** for review. The pinned compiler is `typeshade/typeshade` at `7f4317a9`
+(2026-12-21, 07:04 UTC). The move from `3e1e8420` (2026-10-27 UTC) changes one row of §3:
+`getDefinitionAndBoundSpan` answers a built-in name with its declaration in
+`lib.typeshade.d.ts`, which the plugin writes and names through the host field `ambientLibUri`
+(compiler change 0143). The pin `3e1e8420` integrated nullable values (0098), optional implicit
+returns (0099), fixed-array destructuring, optional fields and parameters, and the corrected
+last-logical-iteration result for fused reductions, and preserved the mappings in §3. Before it
+this line named `45ec661` (2026-10-05). The document was first written against `3c0a2d7`, then against `a2240e0` (#51, 2026-09-15) plus three
 branches that had not merged then and have since: `claude/d1-debugging-design` (PR #28, the
 debugging design), `claude/d1-stepping-oracle` (PR #35, the `./debug` subpath) and
 `claude/d1-launch-config` (PR #41, the launch configuration and the value formatter). The move
@@ -17,11 +20,11 @@ repository names and change no mapping, and so does the move on to `c9dc8c0`, wh
 (`FOREIGN_NAMES`), both of which the MCP server now calls (`docs/agents.md` §3.1, §3.5). The moves
 after `c9dc8c0` record what each owed in `compiler-changes.md` and change no mapping either: at
 `41872ee` every service call in §3 type-checks and the tests pass, and `npm run check` passes at
-`7c274e2` too. The move to `a29410f` changes one row: `provideInlayHints`, which answered
-nothing for a directive file, now answers the `&` of the compiler's change 0040, computed in the
-plugin (§3). The move to `45ec661` changes no row: it corrects the `out` attribute's hover text,
+`7c274e2` too. The move to `45ec661` changes no row: it corrects the `out` attribute's hover text,
 which the MCP `docs` tool repeats. The move to `ee4f9ab` changes no row either: the plugin's skill
-references follow the compiler's reduction in one submission and its WebGL2 runtime tier. §1.3, §4 and §7 were re-measured at `7f0b482` with the
+references follow the compiler's reduction in one submission and its WebGL2 runtime tier. The move to `a29410f` changed one row: `provideInlayHints` answered the `&` of the compiler's
+change 0040, computed in the plugin. The move to `7f4317a` removed that hint with `@inout` and
+`@out` (0142), and the row answers an empty list. §1.3, §4 and §7 were re-measured at `7f0b482` with the
 plugin as it now ships, `typescript` inlined (PR 3); the figures that name `ef049e4` were measured
 there. Every claim about the compiler names the file it comes from.
 Nothing here is frozen, and §8 lists what is still open with the answer this document would
@@ -318,7 +321,8 @@ is TypeScript's own TS2345 at the host's line. `HOST_IMPORT_PROJECT` in
 `packages/tsserver-plugin/src/fixtures.ts` pins this for a helper call; since compiler proposal
 0016, for a `@compute` entry's call and a full-screen `@fragment` entry's draw, whose bindings
 object is typed exactly; and since proposal 0013, for a kernel function called with a
-`Float32Array`, which returns a promise, and with a `Resident`, which only queues and is `void`.
+`Float32Array`, which returns a promise, and with a `Buffer` from `array()` (compiler change
+0138), which only queues and is `void`.
 
 A project without that setup still resolves the import to the source itself, under the older
 `./x.shade.js` specifier, and gets approximate types (`vec4` is unresolved in the host program,
@@ -519,25 +523,25 @@ Which methods matter was read off `typescript.js` rather than off the type decla
 `getLanguageService().<method>` and `languageService.<method>` call site in the pinned 5.6.3 was
 listed, so a row here names something tsserver actually calls.
 
-| `ts.LanguageService` method                                                             | Directive file                                                         | Service call                        |
-| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- | ----------------------------------- |
-| `getSemanticDiagnostics`                                                                | replaced, minus the entries the syntactic pass already reported        | `getDiagnostics(uri)`               |
-| `getRegionSemanticDiagnostics`                                                          | replaced with nothing (below)                                          | none                                |
-| `getSyntacticDiagnostics`                                                               | passed through                                                         | none                                |
-| `getSuggestionDiagnostics`                                                              | replaced with nothing                                                  | none                                |
-| `getQuickInfoAtPosition`                                                                | replaced, so the compiler's own type reaches the tooltip (§0 point 3)  | `getHover(uri, position)`           |
-| `getCompletionsAtPosition`                                                              | replaced                                                               | `getCompletions(uri, position)`     |
-| `getCompletionEntryDetails`                                                             | replaced, from the same list matched by name                           | `getCompletions(uri, position)`     |
-| `getSignatureHelpItems`                                                                 | replaced                                                               | `getSignatureHelp(uri, position)`   |
-| `getDefinitionAndBoundSpan`                                                             | replaced                                                               | `getDefinition(uri, position)`      |
-| `findReferences`                                                                        | replaced, regrouped per file with a `definition` per group             | `getReferences(uri, position)`      |
-| `getReferencesAtPosition`                                                               | replaced, for clients that call it                                     | `getReferences(uri, position)`      |
-| `findRenameLocations`, `getRenameInfo`                                                  | replaced                                                               | `rename(...)`, `prepareRename(...)` |
-| `getNavigationTree`, `getNavigationBarItems`                                            | replaced                                                               | `getDocumentSymbols(uri)`           |
-| `getEncodedSemanticClassifications`                                                     | replaced, lossily (below)                                              | `getSemanticTokens(uri, range)`     |
-| `provideInlayHints`                                                                     | replaced: `&` before each argument an `@inout` or `@out` takes (below) | none: the plugin reads the syntax   |
-| `getCodeFixesAtPosition`, `getCombinedCodeFix`                                          | replaced with nothing, for now                                         | none                                |
-| `getDefinitionAtPosition`, `getTypeDefinitionAtPosition`, `getImplementationAtPosition` | replaced, from the same definition list                                | `getDefinition(uri, position)`      |
+| `ts.LanguageService` method                                                             | Directive file                                                               | Service call                        |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- | ----------------------------------- |
+| `getSemanticDiagnostics`                                                                | replaced, minus the entries the syntactic pass already reported              | `getDiagnostics(uri)`               |
+| `getRegionSemanticDiagnostics`                                                          | replaced with nothing (below)                                                | none                                |
+| `getSyntacticDiagnostics`                                                               | passed through                                                               | none                                |
+| `getSuggestionDiagnostics`                                                              | replaced with nothing                                                        | none                                |
+| `getQuickInfoAtPosition`                                                                | replaced, so the compiler's own type reaches the tooltip (§0 point 3)        | `getHover(uri, position)`           |
+| `getCompletionsAtPosition`                                                              | replaced                                                                     | `getCompletions(uri, position)`     |
+| `getCompletionEntryDetails`                                                             | replaced, from the same list matched by name                                 | `getCompletions(uri, position)`     |
+| `getSignatureHelpItems`                                                                 | replaced                                                                     | `getSignatureHelp(uri, position)`   |
+| `getDefinitionAndBoundSpan`                                                             | replaced; a built-in name opens `lib.typeshade.d.ts` (below)                 | `getDefinition(uri, position)`      |
+| `findReferences`                                                                        | replaced, regrouped per file with a `definition` per group                   | `getReferences(uri, position)`      |
+| `getReferencesAtPosition`                                                               | replaced, for clients that call it                                           | `getReferences(uri, position)`      |
+| `findRenameLocations`, `getRenameInfo`                                                  | replaced                                                                     | `rename(...)`, `prepareRename(...)` |
+| `getNavigationTree`, `getNavigationBarItems`                                            | replaced                                                                     | `getDocumentSymbols(uri)`           |
+| `getEncodedSemanticClassifications`                                                     | replaced, lossily (below)                                                    | `getSemanticTokens(uri, range)`     |
+| `provideInlayHints`                                                                     | answers `[]` for a shader: the `&` hint went with `@inout` and `@out` (0142) | none                                |
+| `getCodeFixesAtPosition`, `getCombinedCodeFix`                                          | replaced with nothing, for now                                               | none                                |
+| `getDefinitionAtPosition`, `getTypeDefinitionAtPosition`, `getImplementationAtPosition` | replaced, from the same definition list                                      | `getDefinition(uri, position)`      |
 
 **`findReferences` is the one tsserver actually calls**, at `typescript.js:189656` in
 `getReferencesWorker`, the `references` command path; `getReferencesAtPosition` has no call site
@@ -549,6 +553,15 @@ a shader symbol answered by the project's program, silently, with no test failin
 spreads the public `LanguageService` and overrides a few members passes the rest through, and
 some of the rest answer from the project's program for a directive file. So the remainder is two
 explicit lists rather than one sentence.
+
+**Go to definition on a built-in name opens its declaration.** Since compiler change 0143,
+`getDefinition` on an ambient name (`mix`, `vec3`, `u32`) answers a location in the file whose
+uri the host passes as the optional field `ambientLibUri` of `TypeshadeLanguageServiceHost`.
+The plugin's build writes that file, `lib.typeshade.d.ts`, beside the plugin from the bundled
+compiler's `SHADE_DTS`, and the plugin passes its uri. The file holds the text the service
+analyses, so a location in it is the declaration the service read. Without the field the
+answer is empty, as before. A tsserver test holds go to definition on `mix` to its declaration
+in the file.
 
 _Passed through, because they are syntactic and a shader file is still TypeScript syntax:_
 `getFormattingEditsForDocument`, `getFormattingEditsForRange`,
@@ -604,13 +617,15 @@ Seven conversions carry all the risk, and each is a decision.
 
 **Diagnostic codes collide with TypeScript's own, across the whole sequential range.**
 TypeShade's codes run from `TS8001` (`MISSING_DIRECTIVE`) to `TS8038` (`F64_ENTRY_IO`) with 8011
-retired, then `TS8041` (`TEXTURE_ARGUMENT`), `TS8050` to `TS8053`, `TS8068` (`RESERVED_NAME`)
-to `TS8075` (`UNASSIGNED_READ`) and `TS8099` (`UNSUPPORTED`), all in `src/compiler/ts/codes.ts`, whose header explains the gaps:
+and 8012 retired, then `TS8041` (`TEXTURE_ARGUMENT`), `TS8050` to `TS8052`, `TS8068` (`RESERVED_NAME`)
+to `TS8075` (`UNASSIGNED_READ`), `TS8077`, `TS8079` and `TS8099` (`UNSUPPORTED`), with `TS8053`
+and `TS8078` retired since (changes 0134 and 0131), all in `src/compiler/ts/codes.ts`, and
+`src/compiler/ts/code-gaps.ts` explains each gap:
 codes were handed out in blocks while several branches worked at once, and an unspent number is
 never reused. TypeScript's own family occupies 8001 to 8039, verified by extracting every
 `diag(...)` code from `typescript/lib/typescript.js`: 2063 distinct codes, maximum 95195. So the
-overlap covers the whole sequential range, only TS8041, TS8050 to TS8053, TS8068 to TS8075 and
-TS8099 fall outside it, and it starts at the first code: TypeScript's 8001 is "You cannot rename elements that are defined in the standard
+overlap covers the whole sequential range, only TS8041, TS8050 to TS8052, TS8068 to TS8075,
+TS8077, TS8079 and TS8099 fall outside it, and it starts at the first code: TypeScript's 8001 is "You cannot rename elements that are defined in the standard
 TypeScript library", which is a rename diagnostic, and this document maps `findRenameLocations`
 and `getRenameInfo`. A `ts.Diagnostic.code` is a number, so something has to give.
 
@@ -673,21 +688,6 @@ types: `ts.classifier.v2020` exists only at runtime (`typescript.js:152086`) and
 `typescript.d.ts` declares no `classifier` namespace, so the plugin hard-codes the twelve
 indices and the two encoding constants rather than importing them, with this paragraph's line
 numbers as the comment.
-
-**The inlay hint is the one row the service does not answer.** The compiler's change 0040 lets a
-function of the file declare a parameter `@inout` or `@out`, and the call passes the variable
-unmarked (`swap(x, y)`), so the editor shows the `&` the source does not carry. The compiler
-delivers no inlay hint (0040, deviation 7: a new method of the service would reshape a public
-export the proposal does not declare). The qualifier is a decorator on the callee's declaration,
-so `packages/tsserver-plugin/src/inlay.ts` reads it from the syntax tsserver parsed, as
-`identifierAt` and `argumentSpan` do. It resolves a call by its name, or through the namespaces
-around it (`N.f(x)`), as TypeScript resolves the name from where the call is written, so a
-parameter, a local or a local function of the same name hides the declaration. Three limits
-stand. A function imported from another shader file is not resolved, and its call gets no
-hint. TypeScript's own hints (parameter names, inferred types) are not merged in for a directive
-file, since they come from the project's program. And VS Code's TypeScript extension is understood to ask
-tsserver for inlay hints only when one of its own `typescript.inlayHints.*` settings is on, all
-of which are off by default. That was not measured here, and §8 item 13 carries it.
 
 **Hover is Markdown on one side and display parts on the other.** `TypeshadeHover.contents` is
 one Markdown string (`src/language-service/types.ts`), while `ts.QuickInfo` wants
@@ -1011,7 +1011,11 @@ re-implementing any, which is the layering rule this section opened with.
 schema the extension retyped would drift from the engine that validates against it, and the
 frozen export exists precisely so it cannot. `entry` is the only required field there; the
 extension adds `program` to its own required list, since the engine is handed a compiled module
-and only an adapter needs to know which file to compile.
+and only an adapter needs to know which file to compile. Since compiler change 0124 the schema
+holds `maxSteps`, the compiler's statement budget: a positive integer that
+`startDebugSessionFromConfig` checks with the rest of the configuration and hands to the engine
+unchanged. A run that reaches it ends with the engine's own sentence, and a configuration that
+omits it has no budget. The MCP server's `run` sets it on the same call (`docs/agents.md` §3.4).
 
 ```jsonc
 {
@@ -1068,8 +1072,8 @@ and tsserver reported "Loading @typeshade/tsserver-plugin from <probe location> 
 
 The fixture project holds a directive file, a non-directive file, a directive file with real
 TypeShade errors, a pair of directive files where one imports the other, a host file that
-imports a shader, a directive file of 500 lines or more, a directive file whose functions take
-`@inout` and `@out` parameters (the compiler's change 0040) and one that reads a local before it
+imports a shader, a directive file of 500 lines or more, a directive file whose functions write the
+caller's object (the compiler's change 0142) and one that reads a local before it
 is assigned (0043), and a second workspace with no `tsconfig.json` at all.
 
 One assertion this table first carried has been corrected by writing it: "no diagnostic on a
@@ -1095,7 +1099,7 @@ the inferred-project path most people meet first (§4). The assertions:
 | On a directive file with a type error, the expected `TS8xxx` code with `source: 'typeshade'`               | The mapping of §3, end to end                                                                                                                               |
 | An import between two shaders resolves, call and all; an import of a plain module is one TS8072            | §1.7's `readDocument` rule and the compiler's one program (proposal 0022), and the one place a cross-file answer can be checked                             |
 | `quickinfo` on `vec4(...)` is not `any`                                                                    | The probe measured `any` today, which is the user-visible symptom                                                                                           |
-| `completionInfo` after `@` offers the attribute list, and inside `@builtin("` the builtin ids              | The context completions are the service's own and must survive the mapping                                                                                  |
+| `completionInfo` after `@` offers the attribute list, and inside `builtin<"` the builtin ids               | The context completions are the service's own and must survive the mapping                                                                                  |
 | A whole session's events on non-directive files are identical with and without the plugin                  | §1.5, and the only test that can prove a pass-through has no mapping layer in it                                                                            |
 | A syntax error is reported once                                                                            | The deduplication of §3                                                                                                                                     |
 | `references` on a shader symbol answers from the TypeShade program                                         | tsserver calls `findReferences`, not `getReferencesAtPosition`; decorating only the latter fails silently (§3)                                              |
@@ -1103,9 +1107,8 @@ the inferred-project path most people meet first (§4). The assertions:
 | In a workspace with no `tsconfig.json`, a directive file still reports zero diagnostics                    | The inferred-project path, which `enableGlobalPlugins` covers (§4)                                                                                          |
 | Deleting the directive brings TypeScript's own errors back, and the document set shrinks                   | The transition §1.1 closes with `closeDocument`; nothing else would catch a leak here                                                                       |
 | A hover whose text has a fenced block and prose splits into `displayParts` and `documentation`             | The seventh conversion of §3, which VS Code renders wrongly if the split is wrong                                                                           |
-| `quickinfo` on an `@inout` parameter and on its function shows the qualifier                               | The compiler's hover of change 0040 must survive the conversion; the editor's TypeScript sees the parameter as its plain type                               |
-| `provideInlayHints` answers `&` at each argument an `@inout` or `@out` parameter takes, and nowhere else   | The one row the plugin computes itself (§3), so nothing else tests it                                                                                       |
-| A read before an assignment is `typeshade(8075)` once, and an `@out` argument assigns                      | The compiler's change 0043 replaced TypeScript's TS2454, which cannot see that an `@out` argument assigns                                                   |
+| `quickinfo` on a function that writes the caller's object says so                                          | The compiler's hover of change 0142 must survive the conversion; the editor's TypeScript sees the parameter as its plain type                               |
+| A read before an assignment is `typeshade(8075)` once                                                      | The compiler's change 0043 replaced TypeScript's TS2454                                                                                                     |
 | The tsserver log contains no plugin exception                                                              | A plugin that throws degrades the whole project's TypeScript, silently                                                                                      |
 
 The harness lives in `packages/tsserver-plugin/src/` beside the code, as vitest tests, with the
@@ -1475,16 +1478,6 @@ Each with the answer this document would take, in the shape `docs/debugging.md` 
     - _Who does the manual vscode.dev check_ (§7) is not decided. For 0.2.0 an agent ran it, on
       vscode.dev only (`docs/measurements/vscode-dev-live/`); steps 1 and 2 hold, step 3 was not
       done.
-13. **Whether the `&` of an `@inout` or `@out` argument reaches a default VS Code (§3).** The
-    plugin answers `provideInlayHints` for a directive file with the `&` of the compiler's change
-    0040, and a real tsserver returns it (`tsserver.test.ts`). VS Code's TypeScript extension is
-    understood to send that request only when one of its `typescript.inlayHints.*` settings is
-    on; none is by default. Not measured. _Suggested:_ measure it in `test-electron` with the
-    settings off and on; if the hint does not show by default, register an inlay hint provider
-    in the extension that asks the plugin, or say in the extension's README which setting to
-    turn on. The hint also skips a function imported from another shader file, since the plugin
-    resolves the callee in the file alone; following the import through `DocumentSync` would
-    close that.
 
 ## Decisions for the owner
 

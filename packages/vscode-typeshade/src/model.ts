@@ -279,7 +279,6 @@ export class PreviewModel {
           overrides: [...result.overrides],
           vars: [...result.vars],
           enables: [...result.enables],
-          ...(result.directives.length > 0 ? { diagnostics: [...result.directives] } : {}),
         };
     this.modules.set(uri, { version: document.version, reads, module });
     return module;

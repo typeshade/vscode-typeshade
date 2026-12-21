@@ -48,7 +48,7 @@ function instructionsFor(compiler: string): string {
       'TypeScript diagnostic on a "use typeshade" file.',
     'After writing or editing a "use typeshade" file, call `check` on it and fix every error ' +
       'before moving on. Use `docs` to find the TypeShade name for a type, builtin function, ' +
-      'attribute or @builtin id instead of guessing a GLSL or HLSL spelling. Use `run` to test ' +
+      'attribute or builtin id instead of guessing a GLSL or HLSL spelling. Use `run` to test ' +
       'a helper or an entry point on the CPU with concrete inputs.',
     'Lines and columns are 1-based. Paths are relative to the workspace root.',
   ].join('\n\n');
@@ -195,7 +195,7 @@ export function createServer(options: ServerOptions): McpServer {
     {
       title: 'TypeShade vocabulary',
       description:
-        'Look up a TypeShade type, builtin function, constant, attribute, @builtin id or Math ' +
+        'Look up a TypeShade type, builtin function, constant, attribute, builtin id or Math ' +
         'member: its meaning and every overload signature. An unknown name (say, a GLSL or HLSL ' +
         'spelling) gets the nearest TypeShade names. With no name, lists the whole vocabulary.',
       inputSchema: z.object({
@@ -203,7 +203,7 @@ export function createServer(options: ServerOptions): McpServer {
           .string()
           .optional()
           .describe(
-            'For example "mix", "vec3", "textureSample", "@builtin", "position", "Math.sin".',
+            'For example "mix", "vec3", "textureSample", "builtin", "position", "Math.sin".',
           ),
       }),
       annotations: readOnly,
@@ -218,8 +218,8 @@ export function createServer(options: ServerOptions): McpServer {
       description:
         'Run one function of a shader on the TypeShade CPU interpreter and show what it returns, ' +
         'at f32 precision like a GPU. A helper takes positional `args`; an entry point takes ' +
-        '`invocation` (builtin inputs by @builtin id, such as {"position": [100.5, 50.5, 0, 1]} ' +
-        'or {"global_invocation_id": [3, 0, 0]}, and @location inputs under "inputs"). Uniform ' +
+        '`invocation` (builtin inputs by builtin id, such as {"position": [100.5, 50.5, 0, 1]} ' +
+        'or {"global_invocation_id": [3, 0, 0]}, and location inputs under "inputs"). Uniform ' +
         'and storage values go in `bindings` by name. Values: a number or boolean for a scalar, ' +
         'a flat array for a vector or column-major matrix, an object for a struct. `breakpoints` ' +
         'lists lines at which to report every local. Each console.log (or info, debug, warn, ' +
@@ -231,7 +231,7 @@ export function createServer(options: ServerOptions): McpServer {
         invocation: z
           .record(z.string(), z.unknown())
           .optional()
-          .describe('An entry point\'s inputs by @builtin id, plus "inputs" and "dispatch".'),
+          .describe('An entry point\'s inputs by builtin id, plus "inputs" and "dispatch".'),
         bindings: z
           .record(z.string(), z.unknown())
           .optional()
