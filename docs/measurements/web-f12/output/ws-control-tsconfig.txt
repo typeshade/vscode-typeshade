@@ -1,0 +1,16 @@
+[f12-test] EXPECT {"variant":"ws-control","withTsconfig":true,"scheme":"typeshade-ambient","ambientPath":"/vscode-test-web/mount/lib.typeshade.d.ts","targetLine0":20,"targetLine1":21,"libLength":935}
+[f12-ext] activated; provider=false
+[f12-plugin] create() ran; ts 6.0.3; answers=false; ambient /vscode-test-web/mount/lib.typeshade.d.ts; tsconfig true
+[f12-plugin] create() ran; ts 6.0.3; answers=false; ambient /vscode-test-web/mount/lib.typeshade.d.ts; tsconfig true
+[f12-plugin] getDefinitionAndBoundSpan /vscode-test-web/mount/a.ts 1 -> /vscode-test-web/mount/lib.typeshade.d.ts
+[f12-test] definition locations [{"uri":"vscode-test-web://mount/lib.typeshade.d.ts","line1":21,"col1":18,"endCol1":21}]
+[f12-test] isWritableFileSystem(vscode-test-web) true
+[f12-test] openTextDocument {"ok":true,"languageId":"typescript","length":935,"expectLength":935}
+[f12-plugin] create() ran; ts 6.0.3; answers=false; ambient /vscode-test-web/mount/lib.typeshade.d.ts; tsconfig true
+[f12-plugin] getDefinitionAndBoundSpan /vscode-test-web/mount/a.ts 1 -> /vscode-test-web/mount/lib.typeshade.d.ts
+[f12-test] F12 {"landed":true,"activeUri":"vscode-test-web://mount/lib.typeshade.d.ts","line1":21,"lineText":"declare function bar(x: number): number;","expectedLine1":21,"docLength":935}
+[f12-test] hover in the opened file "\n```typescript\nfunction bar(x: number): number\n```\n\nReturns `x` rounded up. The F12 target of the measurement.\n\n*@param* `x` \u2014 the value.  \n\n*@returns* \u2014 the rounded value."
+[f12-test] diagnostics [{"at":1001,"source":"ts","code":2304,"line1":39,"message":"Cannot find name 'NoSuchType'."}]
+[f12-test] diagnostics of a.ts ["Cannot find name 'bar'."]
+[f12-test] RESULT {"variant":"ws-control","tsconfig":true,"definitionAfterMs":1558,"locations":[{"uri":"vscode-test-web://mount/lib.typeshade.d.ts","line1":21,"col1":18,"endCol1":21}],"writableFileSystem":true,"openTextDocument":{"ok":true,"languageId":"typescript","length":935,"expectLength":935},"f12":{"landed":true,"activeUri":"vscode-test-web://mount/lib.typeshade.d.ts","line1":21,"lineText":"declare function bar(x: number): number;","expectedLine1":21,"docLength":935},"hoverInOpenedFile":"\n```typescript\nfunction bar(x: number): number\n```\n\nReturns `x` rounded up. The F12 target of the measurement.\n\n*@param* `x` \u2014 the value.  \n\n*@returns* \u2014 the rounded value.","diagnostics":[{"at":1001,"source":"ts","code":2304,"line1":39,"message":"Cannot find name 'NoSuchType'."}],"diagnosticsFinal":1,"outcome":"F12_LANDED_AT_RIGHT_LINE"}
+exit 0

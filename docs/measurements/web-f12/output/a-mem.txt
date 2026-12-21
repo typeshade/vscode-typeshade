@@ -1,0 +1,18 @@
+[f12-test] EXPECT {"variant":"a-mem","withTsconfig":false,"scheme":"typeshade-ambient","ambientPath":"/typeshade-ambient/ts-nul-authority/lib.typeshade.d.ts","targetLine0":20,"targetLine1":21,"libLength":935}
+[f12-ext] activated; provider=false
+[f12-plugin] create() ran; ts 6.0.3; answers=true; ambient /typeshade-ambient/ts-nul-authority/lib.typeshade.d.ts; tsconfig false
+[f12-plugin] create() ran; ts 6.0.3; answers=true; ambient /typeshade-ambient/ts-nul-authority/lib.typeshade.d.ts; tsconfig false
+[f12-plugin] getDefinitionAndBoundSpan /vscode-test-web/mount/a.ts 1 -> /typeshade-ambient/ts-nul-authority/lib.typeshade.d.ts
+[f12-plugin] serverHost.fileExists /typeshade-ambient/ts-nul-authority/lib.typeshade.d.ts -> true (memory)
+[f12-plugin] serverHost.readFile /typeshade-ambient/ts-nul-authority/lib.typeshade.d.ts -> memory
+[f12-test] definition locations [{"uri":"typeshade-ambient:/lib.typeshade.d.ts","line1":21,"col1":18,"endCol1":21}]
+[f12-test] isWritableFileSystem(typeshade-ambient) undefined
+[f12-test] openTextDocument {"ok":false,"error":"cannot open typeshade-ambient:/lib.typeshade.d.ts. Detail: Unable to resolve resource typeshade-ambient:/lib.typeshade.d.ts"}
+[f12-plugin] getDefinitionAndBoundSpan /vscode-test-web/mount/a.ts 1 -> /typeshade-ambient/ts-nul-authority/lib.typeshade.d.ts
+[f12-plugin] serverHost.fileExists /typeshade-ambient/ts-nul-authority/lib.typeshade.d.ts -> true (memory)
+[f12-plugin] serverHost.readFile /typeshade-ambient/ts-nul-authority/lib.typeshade.d.ts -> memory
+[f12-test] F12 {"landed":false,"activeUri":"undefined","line1":null,"lineText":null,"expectedLine1":21,"docLength":null}
+[f12-test] diagnostics []
+[f12-test] diagnostics of a.ts ["Cannot find name 'bar'."]
+[f12-test] RESULT {"variant":"a-mem","tsconfig":false,"definitionAfterMs":1533,"locations":[{"uri":"typeshade-ambient:/lib.typeshade.d.ts","line1":21,"col1":18,"endCol1":21}],"openTextDocument":{"ok":false,"error":"cannot open typeshade-ambient:/lib.typeshade.d.ts. Detail: Unable to resolve resource typeshade-ambient:/lib.typeshade.d.ts"},"f12":{"landed":false,"activeUri":"undefined","line1":null,"lineText":null,"expectedLine1":21,"docLength":null},"diagnostics":[],"diagnosticsFinal":0,"outcome":"F12_DID_NOT_LAND"}
+exit 0
