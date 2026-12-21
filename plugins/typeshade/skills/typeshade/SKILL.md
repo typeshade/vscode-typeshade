@@ -308,6 +308,8 @@ default view.
 | `mat4`, `mat3`, `mat2x3` ...                                        | column-major matrices; `m * v` is the column-vector product |
 | `array<f32, 16>`, `array<f32>`                                      | fixed-size array; runtime-sized only in storage             |
 | `class P { a: f32 }`, `interface`, `type P = {...}`                 | a struct; `new`, methods and getters work on classes        |
+| `{ w: f32; h: f32 }` where a type stands                            | the same struct as a `type` alias of those fields           |
+| `f32 \| i32`, `A \| B`, `(a: f32) => f32` as a value               | a tagged union, a function value (language.md)              |
 | `declare const u: uniform<P>`                                       | uniform buffer                                              |
 | `declare const s: storage<array<f32>>` / `storage<T, "read_write">` | read-only / read-write storage buffer                       |
 | `declare const tex: texture_2d<f32>`, `declare const smp: sampler`  | a texture and a sampler                                     |

@@ -143,6 +143,19 @@ export function bumped(): vec3 {
 }
 ```
 
+## Union, function-value and object-type diagnostics
+
+- `TS8002`: a union in a binding, an entry's parameter or result, or a kernel function's result
+  ("a union in a binding is not supported yet": carry a `u32` tag beside the value); a union that
+  holds a texture or a sampler; a function value in a binding; `===` or `!==` between two
+  function values (0160, 0162).
+- `TS8003`: a member read that no test narrowed (the message names the test); an `i32` with a
+  `u32` in one operation on a union; a `/` with an integer case (`f32(n) / m`) (0160).
+- `TS8020`: a function as an entry's parameter (0162).
+- `TS8099`: `'k' in u` on a union of structs; test a discriminant field instead (0160).
+- An object type literal is no `TS8002` any more (0165). The sentence "An object type needs a
+  name" is gone: write the literal where the type stands.
+
 ## Optional-value diagnostics
 
 No new diagnostic code is introduced for nullable values (0088, 0093, 0098, 0099).

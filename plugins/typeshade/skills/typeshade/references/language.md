@@ -182,6 +182,47 @@ export function nullableScore(x: f32): f32 {
 }
 ```
 
+### Unions of GPU types
+
+A union of two or more GPU types is a value with a tag (0160): `type N = f32 | i32`,
+`vec3 | f32`, `A | B` over structs, `f32 | vec3 | undefined`. The compiler stores the tag beside
+the value, sets it from the value written, and branches on it. A union may be a local, a function
+parameter or result, a class member and a fixed-array element.
+
+```ts
+"use typeshade"
+type A = { kind: "a"; x: f32 }
+type B = { kind: "b"; y: f32 }
+function size(u: A | B): f32 {
+  return u.kind === "a" ? u.x : u.y
+}
+function twice(n: f32 | i32): f32 | i32 {
+  return n + n
+}
+export function pick(x: f32): f32 {
+  const n: f32 | i32 = x
+  const m: f32 | i32 = i32(3)
+  const a: A = { kind: "a", x: f32(twice(n)) }
+  return size(a) + f32(m)
+}
+```
+
+- Narrow with `typeof v === "number"` and `typeof v === "object"` (a number against a vector or a
+  struct), a discriminant field (`u.kind === "a"`, also in a `switch`), `instanceof` for classes,
+  and `=== undefined` or `=== null`. `if`, `?:` and an early `return` all narrow.
+- A literal with a decimal point is the float member; an integer literal is the first integer
+  member. `+` and a builtin on a union compute in each member's own type. A float with an
+  integer gives a float.
+- `f32 | i32` has no test: `typeof` is true for both. To branch on the member, wrap each in a
+  struct with a discriminant field. A union value does not go into a field of one member's type
+  (`TS8003`): convert it first, `f32(n)`.
+- `'k' in u` is `TS8099`: test a discriminant field.
+- A read of a member that nothing narrowed (`a.x` on `f32 | vec3`) is `TS8003`, and the message
+  names the test to write. `i32` with `u32` in one operation is `TS8003`: convert one with `i32(n)`
+  or `u32(n)`. A `/` that has an integer case is `TS8003`: write `f32(n) / m`.
+- `TS8002` stays for a union in a binding, an entry's parameter or result, a kernel function's
+  result, and a union that holds a texture or a sampler. Carry a `u32` tag beside the value.
+
 ### String keys and Record
 
 A string-literal union is a key type (§75): `type Channel = "r" | "g" | "b"`.
@@ -281,6 +322,11 @@ export function shade(n: vec3, l: Light, mode: Mode, id: u32): vec3 {
 
 - An object literal takes its struct from the context: the return type, an annotated `const`,
   a parameter, an assignment target. Shorthand `{ pos, uv }` and spread `{ ...p, y: 9. }` work.
+- An object type literal stands wherever a type stands (0165): `function area(s: { w: f32; h: f32 }): f32`,
+  a result, an annotated local, a class field, a fixed-array element, `uniform<{ size: vec2; time: f32 }>`
+  and `storage<{ x: f32 }[]>`. The compiler makes one struct for each field set, whatever the order
+  of the fields, and a literal and a `type` alias over the same fields are one type. Name the type
+  only to reuse the name. Two aliases of one field set are still two types (`TS8003` between them).
 - A missing required field or an extra field is `TS8010`. A field written `?` may be omitted. Two declarations of one name in one scope are
   `TS8023`, interfaces included (TypeScript would merge them; TypeShade does not).
 - An object (a struct, a class instance, an array) has the identity a JavaScript object has:
@@ -473,7 +519,7 @@ The selected size determines shared-array lengths and CPU builtins too; the call
 - An object parameter (a struct, a class instance, an array) is the caller's object, and a write
   into it changes the caller's. A number, `bool`, vector or matrix parameter is a value: a whole
   write (`x = 0.`) changes a local copy, and a write into one (`v.x = 1.`) is `TS8018`.
-  Default values work (`b: f32 = 0.8`) as long as they do not read another parameter; optional
+  Default values work (`b: f32 = 0.8`) as long as they do not read another parameter; a host call may omit a trailing one (references/host.md); optional
   (`b?: f32`) parameters hold `f32 | undefined`; omission supplies undefined. Rest parameters are `TS8020`.
   An optional parameter on an entry or kernel function, a required parameter after an optional one,
   and `b?: f32 = 1.` are also `TS8020`.
@@ -491,6 +537,23 @@ The selected size determines shared-array lengths and CPU builtins too; the call
 - A local function is a nested `function` or an arrow constant, and it may read and write the
   locals and parameters around it. A parameter
   may be a function (`h: (x: f32) => f32`), and an arrow may be written as the argument.
+- A function is a value (0162). Hold it (`const g = sq`), choose it (`const g = x > 0. ? sq : neg`),
+  return it (`function pick(c: bool): (a: f32) => f32`), put it in a fixed-size array or in a
+  field, and call it. A call of a function value is a branch on a tag the compiler keeps. An
+  arrow that reads a local captures it. A method value (`ap(c.m, x)`) and an arrow called in
+  place work too. `===` between two function values is `TS8002`: compare a field they share.
+  A function value in a binding (`TS8002`) or an entry's parameter (`TS8020`) is refused: branch
+  on a `u32` the host passes. An exported function that takes one is not callable from host code.
+
+```ts
+"use typeshade"
+function sq(a: f32): f32 { return a * a }
+function neg(a: f32): f32 { return -a }
+export function f(x: f32): f32 {
+  const g = x > 0. ? sq : neg
+  return g(x)
+}
+```
 - A function may call itself, directly or through others. The compiler unrolls a recursion of
   known depth and runs any other on an explicit stack. A function in a call cycle writes its
   result type: one that does not is `TS8031`.
