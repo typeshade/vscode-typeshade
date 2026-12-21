@@ -6,6 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { compile } from './compiler.js';
 import {
   FRAGMENT_PRELUDE,
   buildCanvas,
@@ -116,6 +117,53 @@ describe('the source the compiler is given', () => {
       '// the @vertex half is written for you\n@fragment',
     );
     expect(composeSource(commented).lines).toBeGreaterThan(0);
+  });
+
+  it('composes the text the site composes, byte for byte', () => {
+    expect(FRAGMENT_PRELUDE).toBe(`interface VsOut {
+  pos: builtin<"position">
+  uv: location<0, vec2>
+}
+
+@vertex
+export function fullscreen(i: builtin<"vertex_index">): VsOut {
+  const x = i === 1 ? 3. : -1.
+  const y = i === 2 ? 3. : -1.
+  return { pos: vec4(x, y, 0., 1.), uv: vec2(x * 0.5 + 0.5, y * 0.5 + 0.5) }
+}
+`);
+    const body =
+      '@fragment\nexport function main(uv: location<0, vec2>): vec4 {\n  return vec4(uv, 0., 1.)\n}\n';
+    expect(composeSource(`"use typeshade"\n${body}`).text).toBe(
+      `"use typeshade"\n\n${FRAGMENT_PRELUDE}\n${body}`,
+    );
+    expect(composeSource(`"use typeshade";\n${body}`).text).toBe(
+      `"use typeshade";\n\n${FRAGMENT_PRELUDE}\n${body}`,
+    );
+  });
+
+  it('reads the stage call of change 0111 as the site does: a vertex(f) file is compiled as written', () => {
+    const call =
+      '"use typeshade"\nexport const v = vertex((i: builtin<"vertex_index">): vec4 => vec4(0.))\n';
+    const text = `${call}${FRAGMENT_ONLY.replace('"use typeshade"\n', '')}`;
+    expect(composeSource(text)).toEqual({ text, at: 0, lines: 0 });
+    const result = compile(text, { fileName: 'v.shade.ts' });
+    expect(result.diagnostics.map((d) => d.code)).toContain('TS8028');
+    expect(result.diagnostics.map((d) => d.message).join('\n')).not.toContain('VsOut');
+  });
+
+  it('gives a fragment(f) file the prelude and the one TS8028 the compiler gives it', () => {
+    const text =
+      '"use typeshade"\nexport const main = fragment((uv: location<0, vec2>): vec4 => vec4(uv, 0., 1.))\n';
+    expect(composeSource(text).lines).toBeGreaterThan(0);
+    const diagnostics = compile(composeSource(text).text, { fileName: 'f.shade.ts' }).diagnostics;
+    expect(diagnostics.map((d) => d.code)).toEqual(['TS8028']);
+  });
+
+  it('compiles the prelude behind a fragment program alone', () => {
+    const composed = composeSource(FRAGMENT_ONLY);
+    const result = compile(composed.text, { fileName: 'f.shade.ts' });
+    expect(result.diagnostics).toEqual([]);
   });
 
   it('leaves alone a file that declares the names the prelude brings', () => {
