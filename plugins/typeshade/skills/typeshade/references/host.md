@@ -61,6 +61,13 @@ solid(canvas) // an entry that reaches no binding may leave out the bindings
 
 - **A helper** a host can call is exported, not generic, takes no function, and reaches no
   binding, workgroup variable or GPU-only builtin. It runs on the CPU at f32, synchronously.
+- **A default parameter** may be left out of a host call (0164). `scale(x: f32, k: f32 = 2.)` is
+  called `scale(3)`, and `undefined` counts as left out. The generated declaration writes the
+  trailing defaulted run as `k?: f32`, on a kernel function's overloads too. This holds where the
+  default is a constant of the program: a literal, a module `const`, arithmetic of these, or a
+  vector or struct built of these. A default that reads a binding, an `override` or a variable,
+  or calls a function, stays required, and its doc comment says "pass it". A default before a
+  required parameter keeps both required.
 - **A kernel function** is an exported function that takes an array with no size, `array<f32>`
   or an array of vectors or structs. When the compiler proves, for each `for` at the top of its
   body, that no iteration touches what another does, each loop runs on the GPU, one invocation
