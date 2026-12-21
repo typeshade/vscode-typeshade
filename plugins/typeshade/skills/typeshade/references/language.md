@@ -554,6 +554,7 @@ export function f(x: f32): f32 {
   return g(x)
 }
 ```
+
 - A function may call itself, directly or through others. The compiler unrolls a recursion of
   known depth and runs any other on an explicit stack. A function in a call cycle writes its
   result type: one that does not is `TS8031`.
