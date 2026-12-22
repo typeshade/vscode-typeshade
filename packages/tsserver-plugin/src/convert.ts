@@ -386,6 +386,24 @@ export function toReferenceEntries(
   }));
 }
 
+/**
+ * `references` with every declaration in it.
+ *
+ * A name that is a type and a function has two declarations (`f32`). The service answers a
+ * definition at a type position with the type's, and lists the function's among the references, so
+ * the declaration the user is sent to can be missing from the list that is headed by it.
+ *
+ * @param references - the service's references, the declaration asked for.
+ * @param declarations - the service's definition of the same name.
+ * @returns the references, then each declaration that was not among them.
+ */
+export function withDeclarations(
+  references: readonly TypeshadeLocation[],
+  declarations: readonly TypeshadeLocation[],
+): readonly TypeshadeLocation[] {
+  return [...references, ...declarations.filter((d) => !isDeclaration(d, references))];
+}
+
 /** Whether `location` is one of the declarations, by uri and start position.
  *
  *  This answers `isWriteAccess` as well as `isDefinition`, and the equality is a measured

@@ -333,6 +333,7 @@ describe('the plugin, in a real tsserver', () => {
     };
     const fn = 10;
     const variable = 7;
+    const type = 5;
     expect(at('@', 'fragment')).toEqual([fn, 0]);
     expect(at('@', 'compute')).toEqual([fn, 0]);
     expect(at('const ', 'cam')).toEqual([variable, 0b1001]);
@@ -341,6 +342,12 @@ describe('the plugin, in a real tsserver', () => {
     expect(at('  ', 'data')).toEqual([variable, 0b1000]);
     // Neighbours: a local constant, and the id string that the grammar colours.
     expect(at('* ', 'gain')).toEqual([variable, 0b1000]);
+    // A name that is called: a method where it is declared and called, and a type (compiler #2509).
+    expect(at('\n  ', 'point')).toEqual([fn, 0b0001]);
+    expect(at('ray.', 'point')).toEqual([fn, 0]);
+    expect(at('= ', 'f32')).toEqual([fn, 0]);
+    expect(at('t: ', 'f32')).toEqual([type, 0]);
+    expect(at('  ', 'reach')).toEqual([9, 0b0001]);
     expect(at('builtin<"', 'global_invocation_id')).toBeUndefined();
   });
 
@@ -587,7 +594,7 @@ describe('the plugin, in a real tsserver', () => {
       'quickinfo',
       { file: server.file('subgroup.shade.ts'), ...at },
     );
-    expect(info?.displayString ?? '').toContain('subgroupAdd<f32>(value: f32): f32');
+    expect(info?.displayString ?? '').toContain('subgroupAdd(value: f32): f32');
     expect(info?.documentation ?? '').toContain('the lanes of the subgroup');
 
     const bare = await withBareServer(PROJECT, async (s) => {

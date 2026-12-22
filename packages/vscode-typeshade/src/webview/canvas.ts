@@ -13,13 +13,13 @@
 //   uniforms  the reserved fields filled from the clock and the pointer, the rest zero
 //   textures  a pass's output when the name is a pass's, else the checker
 //
-// The runtime is WebGPU only. Where there is none, this script says so in one sentence and
+// The Canvas asks for WebGPU only. Where there is none, this script says so in one sentence and
 // draws nothing; nothing here throws into the panel: every entry point ends in a `report`.
 
 import {
-  createRuntime,
+  createDevice,
+  type Device,
   type RenderPipeline,
-  type Runtime,
   type Sampler,
   type Texture,
 } from 'typeshade/runtime';
@@ -73,9 +73,9 @@ interface Loaded {
   readonly pipeline: RenderPipeline;
 }
 
-/** What is drawing: the runtime, the loaded graph and the textures it draws into. */
+/** What is drawing: the device, the loaded graph and the textures it draws into. */
 interface Drawing {
-  readonly rt: Runtime;
+  readonly device: Device;
   readonly context: CanvasContext;
   readonly format: string;
   /** Two textures per pass, by name, kept while a pass keeps its name. */
@@ -86,8 +86,8 @@ interface Drawing {
 }
 
 let drawing: Drawing | undefined;
-/** The runtime being made, so that two loads that overlap while the device is created share it
- *  rather than each configuring the one canvas context with a device of its own. */
+/** The device being made, so that two loads that overlap while it is created share it rather
+ *  than each configuring the one canvas context with a device of its own. */
 let creating: Promise<Drawing> | undefined;
 let unsupported = false;
 /** Bumped by every message, so a load that finishes after a newer one arrived is dropped. */
@@ -139,44 +139,46 @@ function targetSize(): [number, number] {
   ];
 }
 
-/** Makes the runtime, and what outlives a graph: the context, the checker and the sampler. */
+/** Makes the device, and what outlives a graph: the context, the checker and the sampler. */
 async function createDrawing(programs: readonly CanvasProgram[]): Promise<Drawing> {
   const gpu = gpuOf() as Gpu;
-  const rt = await createRuntime({ programs: programs.map((p) => p.manifest) });
+  const device = await createDevice({
+    prefer: ['webgpu'],
+    programs: programs.map((p) => p.manifest),
+  });
   const context = canvas.getContext('webgpu') as unknown as CanvasContext | null;
   if (context === null) throw new Error('The canvas gave no WebGPU context.');
   const format = gpu.getPreferredCanvasFormat();
-  context.configure({ device: rt.device, format, alphaMode: 'opaque' });
-  const checker = rt.texture({ size: [CHECKER_SIZE, CHECKER_SIZE], format: 'rgba8unorm' });
-  (rt.device as unknown as { queue: Queue }).queue.writeTexture(
+  context.configure({ device: device.native, format, alphaMode: 'opaque' });
+  const checker = device.texture({ size: [CHECKER_SIZE, CHECKER_SIZE], format: 'rgba8unorm' });
+  (device.native as unknown as { queue: Queue }).queue.writeTexture(
     { texture: checker.texture },
     checkerTexels(),
     { bytesPerRow: CHECKER_SIZE * 4 },
     [CHECKER_SIZE, CHECKER_SIZE],
   );
   // Clamped and linear: a pass that reads the frame before must not wrap round the edge.
-  const sampler = rt.sampler({ filter: 'linear', address: 'clamp' });
-  const lost = (rt.device as unknown as { lost?: Promise<{ reason?: string; message?: string }> })
-    .lost;
-  void lost?.then((info) => {
-    // `destroy()` resolves `lost` with 'destroyed', and a runtime we already replaced is no news.
-    if (info.reason === 'destroyed' || drawing?.rt !== rt) return;
-    // A real loss (a GPU reset, sleep and resume): forget the runtime, so that the next graph
+  const sampler = device.sampler({ filter: 'linear', address: 'clamp' });
+  void device.lost.then((info) => {
+    // `dispose()` resolves `lost` with 'destroyed', and a device we already replaced is no news.
+    if (info.reason === 'destroyed' || drawing?.device !== device) return;
+    // A real loss (a GPU reset, sleep and resume): forget the device, so that the next graph
     // builds a new one instead of loading its pipelines on a dead device.
     running = false;
     drawing = undefined;
-    report(new Error(`The GPU device was lost: ${info.message ?? 'no reason given'}`));
+    report(new Error(`The GPU device was lost: ${info.message || 'no reason given'}`));
   });
-  return { rt, context, format, slots: new Map(), checker, sampler, loaded: [] };
+  return { device, context, format, slots: new Map(), checker, sampler, loaded: [] };
 }
 
-/** Whether the runtime's device has every feature the programs need. */
-function hasFeatures(rt: Runtime, programs: readonly CanvasProgram[]): boolean {
-  const features = (rt.device as unknown as { features: { has(name: string): boolean } }).features;
+/** Whether the device has every feature the programs need. */
+function hasFeatures(device: Device, programs: readonly CanvasProgram[]): boolean {
+  const features = (device.native as unknown as { features: { has(name: string): boolean } })
+    .features;
   return programs.every((p) => p.manifest.features.every((f) => features.has(f)));
 }
 
-/** The runtime to load into: the one there is, or the one being made, or a new one. */
+/** The device to load into: the one there is, or the one being made, or a new one. */
 function drawingFor(programs: readonly CanvasProgram[]): Promise<Drawing> {
   if (drawing !== undefined) return Promise.resolve(drawing);
   creating ??= createDrawing(programs)
@@ -194,7 +196,7 @@ async function load(message: Extract<CanvasMessage, { type: 'canvas' }>): Promis
   try {
     await loadGraph(message, mine);
   } catch (error) {
-    // A load a newer graph replaced may have lost its runtime to that graph: nothing to report.
+    // A load a newer graph replaced may have lost its device to that graph: nothing to report.
     if (mine === generation) throw error;
   }
 }
@@ -205,19 +207,19 @@ async function loadGraph(
 ): Promise<void> {
   const programs = [...message.passes, message.main];
   let d = await drawingFor(programs);
-  if (mine !== generation) return; // a newer graph arrived: it decides what the runtime keeps
-  // A runtime made for an earlier graph, or one another load shared, may lack a feature this
+  if (mine !== generation) return; // a newer graph arrived: it decides what the device keeps
+  // A device made for an earlier graph, or one another load shared, may lack a feature this
   // graph needs: a device's features are fixed when it is created.
-  if (!hasFeatures(d.rt, programs)) {
+  if (!hasFeatures(d.device, programs)) {
     running = false;
-    d.rt.destroy();
     if (drawing === d) drawing = undefined;
+    await d.device.dispose();
     d = await drawingFor(programs);
   }
   const loaded: Loaded[] = [];
   for (const program of programs) {
     const pass = program !== message.main;
-    const pipeline = await d.rt
+    const pipeline = await d.device
       .load(program.manifest)
       .render({ targets: [pass ? PASS_FORMAT : d.format] });
     loaded.push({ program, pipeline });
@@ -233,8 +235,8 @@ async function loadGraph(
   for (const name of names)
     if (!d.slots.has(name))
       d.slots.set(name, [
-        d.rt.texture({ size: [width, height], format: PASS_FORMAT }),
-        d.rt.texture({ size: [width, height], format: PASS_FORMAT }),
+        d.device.texture({ size: [width, height], format: PASS_FORMAT }),
+        d.device.texture({ size: [width, height], format: PASS_FORMAT }),
       ]);
   d.loaded = loaded;
   say(banner, '');
@@ -257,7 +259,7 @@ async function draw(d: Drawing, clock: FrameClock): Promise<void> {
     for (const pair of d.slots.values()) for (const t of pair) t.resize(width, height);
   }
   const order = d.loaded.slice(0, -1).map((l) => l.program.name);
-  const f = d.rt.frame();
+  const f = d.device.frame();
   d.loaded.forEach(({ program, pipeline }, index) => {
     const bindings: Record<string, unknown> = {};
     for (const [name, fill] of Object.entries(program.fills)) {

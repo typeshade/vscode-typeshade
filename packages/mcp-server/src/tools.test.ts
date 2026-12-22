@@ -356,10 +356,10 @@ describe('navigation', () => {
         'kernel.shade.ts:',
         'struct Camera  (lines 3-6)',
         '  scale: f32',
-        '  offset: vec3<f32>',
+        '  offset: vec3',
         'resource camera: Camera  (line 8)  uniform resource at @group(0) @binding(0)',
         'resource pixels: array<f32>  (line 9)  read_write storage resource at @group(0) @binding(1)',
-        'entry paint(gid: vec3<u32>): void  (lines 11-15, compute entry)',
+        'entry paint(gid: vec3u): void  (lines 11-15, compute entry)',
       ].join('\n'),
     );
   });
@@ -383,7 +383,7 @@ describe('docs', () => {
     expect(mix).toContain('declare function mix(a: vec3, b: vec3, t: number): vec3');
     // A multi-line declaration in the ambient lib reads as one line, with no stray comma.
     expect(vocabulary.lookup('textureSample')).toContain(
-      'declare function textureSample(tex: texture_2d_array<f32>, smp: sampler, uv: vec2, layer: number): vec4',
+      'declare function textureSample(texture: texture_2d_array<f32>, sampler: sampler, coords: vec2, array_index: number): vec4',
     );
     expect(vocabulary.lookup('builtin<"position">')).toMatch(/^builtin<"position">: builtin id/);
     // The decorated form, which the compiler still reads with a warning, finds the same entry.
