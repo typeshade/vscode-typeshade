@@ -10,11 +10,10 @@
 // agent and a person looking at one file see one set of errors. Compiled output and CPU runs
 // come from `compile()`, which is the authority on what TypeShade accepts.
 
-import typescript from 'typescript';
-import { textHasDirective } from '../../tsserver-plugin/src/directive.js';
 import {
   checkOpenDocument,
   compile,
+  isTypeshadeSource,
   reflect,
   stageOf,
   type CompileResult,
@@ -351,11 +350,7 @@ export class TypeshadeTools {
     const paths = files.filter((file) => {
       const text = this.workspace.read(file);
       // The substring test is only a filter in front of the real rule, which is a parse.
-      return (
-        text !== undefined &&
-        text.includes('use typeshade') &&
-        textHasDirective(typescript, file, text)
-      );
+      return text !== undefined && text.includes('use typeshade') && isTypeshadeSource(text);
     });
     return { paths, truncated };
   }

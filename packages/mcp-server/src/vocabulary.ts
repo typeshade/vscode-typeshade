@@ -13,7 +13,6 @@
 // compiler's own table (`FOREIGN_NAMES`), answered in the sentence its refusal of the name ends
 // with (`foreignNameRemedy`), so `docs lerp` and the error on a call of `lerp` say one thing.
 
-import typescript from 'typescript';
 import {
   ATTRIBUTE_DOCS,
   BUILTIN_DOCS,
@@ -47,7 +46,7 @@ export class Vocabulary {
   private readonly categories: readonly Category[];
 
   constructor() {
-    const declared = readDeclarations();
+    const declared = readDeclarations(SHADE_DTS);
     this.categories = [
       { title: 'Types', docs: TYPE_DOCS, spell: (n) => n },
       { title: 'Attributes', docs: ATTRIBUTE_DOCS, spell: (n) => `@${n}` },
@@ -178,43 +177,43 @@ function normalize(raw: string): { name: string; mathOnly: boolean } {
   return { name, mathOnly: false };
 }
 
-/** The ambient lib's declarations, by name, each on one line and without its JSDoc (the
- *  sentence above it is the same text the documentation table carries). */
-function readDeclarations(): {
-  functions: Map<string, string[]>;
-  constants: Map<string, string[]>;
-  math: Map<string, string[]>;
-} {
+/** The declarations of the ambient lib that the index shows, by name. */
+export interface Declarations {
+  readonly functions: ReadonlyMap<string, readonly string[]>;
+  readonly constants: ReadonlyMap<string, readonly string[]>;
+  readonly math: ReadonlyMap<string, readonly string[]>;
+}
+
+/**
+ * Reads the functions, the constants and the members of `Math` out of an ambient library.
+ *
+ * It reads the layout, not the grammar: the compiler generates this text, with each declaration at
+ * the start of a line and each member of an interface two spaces in, and a continuation line starts
+ * further in or with a closing bracket. `vocabulary.test.ts` holds the result to what TypeScript's
+ * own parser reads from the same text, so a change of the layout fails there.
+ *
+ * @param dts - the text, `SHADE_DTS`.
+ * @returns each declaration on one line and without its JSDoc (the sentence above it is the text the
+ *   documentation table carries).
+ */
+export function readDeclarations(dts: string): Declarations {
   const functions = new Map<string, string[]>();
   const constants = new Map<string, string[]>();
   const math = new Map<string, string[]>();
   const add = (map: Map<string, string[]>, name: string, text: string): void => {
-    const oneLine = text.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/,? \)/g, ')');
+    const oneLine = text.trim().replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/,? \)/g, ')');
     map.set(name, [...(map.get(name) ?? []), oneLine]);
   };
-  const file = typescript.createSourceFile(
-    'shade.d.ts',
-    SHADE_DTS,
-    typescript.ScriptTarget.Latest,
-    /* setParentNodes */ true,
-  );
-  for (const statement of file.statements) {
-    if (typescript.isFunctionDeclaration(statement) && statement.name) {
-      add(functions, statement.name.text, statement.getText(file));
-    } else if (typescript.isVariableStatement(statement)) {
-      for (const d of statement.declarationList.declarations) {
-        if (typescript.isIdentifier(d.name)) {
-          add(constants, d.name.text, `declare const ${d.getText(file)}`);
-        }
-      }
-    } else if (
-      typescript.isInterfaceDeclaration(statement) &&
-      statement.name.text === 'MathObject'
-    ) {
-      for (const member of statement.members) {
-        if (member.name !== undefined && typescript.isIdentifier(member.name)) {
-          add(math, member.name.text, `Math.${member.getText(file)}`);
-        }
+  const code = dts.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  for (const statement of code.split(/\n(?=[a-z])/)) {
+    const [, kind, name] = /^declare (function|const|var) (\w+)/.exec(statement) ?? [];
+    if (kind === 'function') add(functions, name, statement);
+    else if (kind !== undefined) add(constants, name, statement.replace(kind, 'const'));
+    else if (statement.startsWith('interface MathObject {')) {
+      const body = statement.slice(statement.indexOf('{') + 1, statement.lastIndexOf('}'));
+      for (const member of body.split(/\n(?= {2}[a-zA-Z])/)) {
+        const [, method] = /^\s*(?:readonly )?(\w+)/.exec(member) ?? [];
+        if (method !== undefined) add(math, method, `Math.${member.trim()}`);
       }
     }
   }
