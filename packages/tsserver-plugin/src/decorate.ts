@@ -157,7 +157,15 @@ export function decorate(
       }),
     ),
     {
-      absent: compiler && (() => compiler.stopped()),
+      absent:
+        compiler &&
+        (() => {
+          // It stopped during this request, whose answer is now empty: start it again, and have
+          // the editor ask once more, for the new answer or for the error that it is gone.
+          compiler.stopped();
+          if (compiler.state() === 'failed') refresh();
+          else compiler.start(refresh, log);
+        }),
       unchecked: options.unchecked,
       lost: (request, error) => {
         const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);

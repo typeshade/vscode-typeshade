@@ -11,7 +11,7 @@
 // documents. What the duplication costs is measured in §4: 15.5 MB retained for the one-document
 // case, almost all of it the service's fixed cost rather than per document.
 
-import { withoutCompiler } from '../../tsserver-plugin/src/compiler-loss.js';
+import { compilerGuard, withoutCompiler } from '../../tsserver-plugin/src/compiler-loss.js';
 import { withProgramNames } from '../../tsserver-plugin/src/program-names.js';
 import {
   compileTsSource,
@@ -257,22 +257,22 @@ export class PreviewModel {
       return cached.module;
     }
     const reads = new Map<string, string | undefined>();
-    let result: ReturnType<typeof compileTsSource>;
-    try {
-      result = compileTsSource(document.text, {
-        emit: false,
-        fileName: uri,
-        readDocument: (file) => {
-          const text = this.importedText(file);
-          reads.set(file, text);
-          return text;
-        },
-      });
-    } catch (error) {
-      // Not cached: the next request may find a compiler that runs.
-      reportFailure('a module', error);
-      return undefined;
-    }
+    const result = compilerGuard.ask(
+      undefined,
+      () =>
+        compileTsSource(document.text, {
+          emit: false,
+          fileName: uri,
+          readDocument: (file) => {
+            const text = this.importedText(file);
+            reads.set(file, text);
+            return text;
+          },
+        }),
+      (error) => reportFailure('a module', error),
+    );
+    // Not cached: the next request may find a compiler that runs.
+    if (result === undefined) return undefined;
     const failed = result.diagnostics.some((d) => d.category === 'error');
     // The module `compile()` builds, field for field: without the overrides a reflection listed
     // none and a run could not read one, without the module's `var`s a run could not read or

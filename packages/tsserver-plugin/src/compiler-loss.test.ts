@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createTypeshadeLanguageService, type TypeshadeLanguageService } from './compiler.js';
-import { withoutCompiler } from './compiler-loss.js';
+import { CompilerGuard, withoutCompiler } from './compiler-loss.js';
 import { BROKEN } from './fixtures.js';
 
 const FILE = '/p/a.shade.ts';
@@ -59,9 +59,18 @@ describe('a request the compiler is lost during', () => {
         throw new Error('timed out connecting to named pipe');
       });
       const lost = vi.fn();
-      const shade = withoutCompiler({ ...throwing(processLost()), getHover: wait }, { lost });
+      const guard = new CompilerGuard();
+      const shade = withoutCompiler(
+        { ...throwing(processLost()), getHover: wait },
+        { lost },
+        guard,
+      );
       shade.getHover(FILE, AT);
       expect(shade.getHover(FILE, AT)).toBeUndefined();
+      // Nor by another project, or the extension's own compile, in the same process.
+      const compile = vi.fn(() => 'text');
+      expect(guard.ask(undefined, compile, vi.fn())).toBeUndefined();
+      expect(compile).not.toHaveBeenCalled();
       expect(wait).toHaveBeenCalledTimes(1);
       vi.advanceTimersByTime(30_000);
       shade.getHover(FILE, AT);

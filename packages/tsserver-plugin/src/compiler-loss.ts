@@ -81,40 +81,65 @@ const SLOW_MS = 1_000;
 /** How long the program is then left alone, so that not every request waits as long. */
 const PAUSE_MS = 30_000;
 
+/** Asks the compiler, and turns a failure into a value. One process has one compiler, so all that ask
+ *  it share {@link compilerGuard}: a wait that one of them met is not met again by the others. */
+export class CompilerGuard {
+  private pausedUntil = 0;
+  /** Why the last question failed, as a sentence. */
+  reason = '';
+
+  /**
+   * Asks one question.
+   *
+   * @param absent - the answer when the compiler fails, or failed slowly a moment ago.
+   * @param use - the question.
+   * @param failed - is told of a failure, and not of a question that was left out.
+   * @returns the compiler's answer or `absent`.
+   */
+  ask<T>(absent: T, use: () => T, failed: (error: unknown) => void): T {
+    const began = Date.now();
+    if (began < this.pausedUntil) return absent;
+    try {
+      return use();
+    } catch (error) {
+      const now = Date.now();
+      if (now - began > SLOW_MS) this.pausedUntil = now + PAUSE_MS;
+      this.reason = sentence(reasonOf(error));
+      failed(error);
+      return absent;
+    }
+  }
+}
+
+/** The guard of this process. */
+export const compilerGuard = new CompilerGuard();
+
 /**
  * Wraps a TypeShade service so that a request the compiler cannot answer gets an empty answer.
  *
  * @param shade - the service to wrap.
  * @param loss - is told each time that happens.
+ * @param guard - what asks the compiler; a test has its own.
  * @returns the same service, which does not throw.
  */
 export function withoutCompiler(
   shade: TypeshadeLanguageService,
   loss: CompilerLoss,
+  guard: CompilerGuard = compilerGuard,
 ): TypeshadeLanguageService {
-  let pausedUntil = 0;
-  let reason = '';
-  const ask = <T>(request: string, absent: T, use: () => T): T => {
-    const began = Date.now();
-    if (began < pausedUntil) return absent;
-    try {
-      return use();
-    } catch (error) {
-      const now = Date.now();
-      if (now - began > SLOW_MS) pausedUntil = now + PAUSE_MS;
-      reason = sentence(reasonOf(error));
-      loss.lost(request, error);
-      return absent;
-    }
-  };
+  const ask = <T>(request: string, absent: T, use: () => T): T =>
+    guard.ask(absent, use, (error) => loss.lost(request, error));
   const unchecked = (uri: string, why: string): TypeshadeDiagnostic[] =>
     loss.unchecked === undefined ? [] : [uncheckedDiagnostic(uri, loss.unchecked(why))];
   const diagnosticsOf = (uri: string): readonly TypeshadeDiagnostic[] => {
     const found = ask('diagnostics', undefined, () => shade.getDiagnostics(uri));
-    if (found === undefined) return unchecked(uri, reason);
+    if (found === undefined) return unchecked(uri, guard.reason);
     const absent = found.find(saysAbsent);
     if (absent === undefined) return found;
-    if (loss.absent === undefined) return unchecked(uri, absent.message);
+    if (loss.absent === undefined) {
+      loss.lost('diagnostics', absent.message);
+      return unchecked(uri, absent.message);
+    }
     loss.absent();
     return found.filter((d) => !saysAbsent(d));
   };

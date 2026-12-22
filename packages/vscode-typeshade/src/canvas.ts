@@ -6,6 +6,7 @@
 // every binding gets (`canvas-plan.ts`) and posts the result. No `vscode` import, so vitest holds
 // it over the real compiler.
 
+import { compilerGuard } from '../../tsserver-plugin/src/compiler-loss.js';
 import { compile, packModule, type Pack, type TsCompilerDiagnostic } from './compiler.js';
 import { checkPasses, planProgram, type CanvasMessage, type CanvasProgram } from './canvas-plan.js';
 import type { Manifest } from './workspace-link.js';
@@ -164,13 +165,12 @@ function buildProgram(
 ): CanvasProgram | string {
   const composed = composeSource(file.text);
   const label = baseName(file.uri);
-  let result: ReturnType<typeof compile>;
-  try {
-    result = compile(composed.text, { fileName: file.uri, readDocument });
-  } catch (error) {
-    // The compiler asks a program outside the extension, which a system can refuse to run.
-    return `${label} cannot be compiled: ${error instanceof Error ? error.message : String(error)}`;
-  }
+  const result = compilerGuard.ask(
+    undefined,
+    () => compile(composed.text, { fileName: file.uri, readDocument }),
+    (error) => console.error(`TypeShade: the compiler failed during the Canvas`, error),
+  );
+  if (result === undefined) return `${label} cannot be compiled: ${compilerGuard.reason}`;
   const errors = result.diagnostics.filter((d: TsCompilerDiagnostic) => d.category === 'error');
   const first = errors[0];
   if (first !== undefined) {

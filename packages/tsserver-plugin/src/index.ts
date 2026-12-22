@@ -18,25 +18,37 @@ import { createPlugin } from './plugin.js';
  *  ambient library at this path, and tsserver opens it as an ordinary file. */
 const AMBIENT_LIB = 'lib.typeshade.d.ts';
 
-/** The native program the compiler starts, for the sentence that says it did not run: its path, or the
- *  name of its package when that is not installed. */
-function nativeProgram(): string {
-  const name = `@typescript/typescript-${process.platform}-${process.arch}`;
+const NATIVE_PACKAGE = `@typescript/typescript-${process.platform}-${process.arch}`;
+
+/** The path of the native program the compiler starts, or undefined when it is not installed. */
+function nativeProgram(): string | undefined {
   try {
     const typescript = createRequire(import.meta.url).resolve('typescript/package.json');
-    const manifest = createRequire(typescript).resolve(`${name}/package.json`);
+    const manifest = createRequire(typescript).resolve(`${NATIVE_PACKAGE}/package.json`);
     return join(dirname(manifest), 'lib', process.platform === 'win32' ? 'tsc.exe' : 'tsc');
   } catch {
-    return name;
+    return undefined;
   }
 }
 
 /** What a shader reports when that program does not run. */
 function unchecked(reason: string): string {
+  const says = 'The TypeShade compiler did not run, so nothing checked this file.';
+  const restart = 'then run "TypeScript: Restart TS Server".';
+  // The compiler asks node for its modules this way, and starts nothing where node cannot answer.
+  if (typeof process.getBuiltinModule !== 'function') {
+    return `${says} It needs Node.js 20.16 or later, and the TypeScript server runs on ${process.version}.`;
+  }
+  const program = nativeProgram();
+  if (program === undefined) {
+    return (
+      `${says} It needs the program of ${NATIVE_PACKAGE}, which is not installed. Install the ` +
+      `TypeShade extension again, ${restart}`
+    );
+  }
   return (
-    'The TypeShade compiler did not run, so nothing checked this file. It needs the program ' +
-    `${nativeProgram()}, which failed: ${reason} Allow that program on this computer, or install ` +
-    'the TypeShade extension again, then run "TypeScript: Restart TS Server".'
+    `${says} It needs the program ${program}, which failed: ${reason} Allow that program on this ` +
+    `computer, or install the TypeShade extension again, ${restart}`
   );
 }
 

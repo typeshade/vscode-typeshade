@@ -66,7 +66,9 @@ export function wasmCompiler(url: URL): CompilerStart {
       log('[typeshade] the compiler started');
     } catch (error) {
       state = 'failed';
-      failure = sentence(reasonOf(error));
+      // The compiler's own words when they have the remedy, and else the browser's reason.
+      const said = String(error);
+      failure = sentence(said.includes('wasm-unsafe-eval') ? said : reasonOf(error));
       log(`[typeshade] the compiler did not start: ${failure}`);
     }
     const settled = [...waiting];

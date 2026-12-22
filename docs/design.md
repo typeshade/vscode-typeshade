@@ -483,8 +483,10 @@ How it is wired:
   lost too, or the system refuses to run the program, it throws. The plugin then answers that request
   with nothing, or for the diagnostics with one TS8081 that names the program, and writes a line to
   the tsserver log, so plain TypeScript in the same server goes on
-  (`packages/tsserver-plugin/src/compiler-loss.ts`). After a failure that took seconds it does not
-  ask for 30 s. The extension's preview uses the same wrapper and logs to the extension host.
+  (`packages/tsserver-plugin/src/compiler-loss.ts`). After a failure that took seconds nothing in that process asks the
+  compiler for 30 s, so that not every request waits as long. The error goes when the editor asks
+  again and the program runs: at the next edit, or at the first one after the 30 s. The extension's
+  preview, entry list and Canvas ask through the same guard and log to the extension host.
 - **Node 20.16** is what TypeScript's client needs (`process.getBuiltinModule`), so `engines.vscode`
   is `^1.94.0`, the first VS Code that has it.
 - Both desktop bundles are esbuild with `platform: 'node'`, `format: 'cjs'`, `target: 'node20'`, and
@@ -824,9 +826,10 @@ declares the encoding, which makes the browser unpack it, works too.
 - _While it starts._ A shader has no TypeShade answers and no false ones: the plugin returns nothing,
   and never the compiler's TS8081, which tells the author of a web page to call `initCompiler()`.
   When the compiler runs, the plugin asks the editor to check again (`Project.refreshDiagnostics`).
-- _When it does not start._ A failed download is tried twice more. Then the plugin writes the reason to the tsserver log, and a shader reports one
-  TS8081 that names the file and the reason, since a shader that nothing checked must not look right. A compiler that stops later is started again, three times at
-  most.
+- _When it does not start._ A failed download is tried twice more. Then the plugin writes the reason
+  to the tsserver log, and a shader reports one TS8081 that names the file and the reason, since a
+  shader that nothing checked must not look right. A compiler that stops later is started again at
+  once, three times at most, and then reported the same way.
 - _The outline._ VS Code always asks the syntax server for it, so on an isolated page it is
   TypeScript's own outline of the file. A second compiler there would keep the compiler's outline,
   which appeared at the first edit before. Measured on 2026-12-22: about 105 MB more in the page and

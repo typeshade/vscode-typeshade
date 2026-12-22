@@ -34,8 +34,8 @@ const compiler = wasmCompiler(WASM);
 /** What a shader reports when that build does not start. */
 const unchecked = (reason: string): string =>
   'The TypeShade compiler did not run, so nothing checked this file. It needs ' +
-  `${WASM.href}, which failed: ${reason} Check that this page can reach that file, then reload ` +
-  'the window.';
+  `${WASM.href}, which failed: ${reason} Reload the window. If this error stays, check that this ` +
+  'page can reach that file.';
 
 /** Whether the extension's configuration reached this server (`extension.web.ts`). */
 let configured = false;
