@@ -168,6 +168,10 @@ test('colours an attribute and a resource the same wherever each is written', as
       at('const ', 'data'),
       at('  ', 'data'),
       at('* ', 'gain'),
+      at('\n  ', 'point'),
+      at('ray.', 'point'),
+      at('= ', 'f32'),
+      at('t: ', 'f32'),
     ],
     [
       'function',
@@ -177,6 +181,10 @@ test('colours an attribute and a resource the same wherever each is written', as
       'variable.declaration.readonly',
       'variable.readonly',
       'variable.readonly',
+      'function.declaration',
+      'function',
+      'function',
+      'type',
     ],
   );
 });

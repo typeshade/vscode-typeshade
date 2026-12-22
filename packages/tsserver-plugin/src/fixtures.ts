@@ -302,12 +302,20 @@ class Camera {
   pos: vec4
 }
 
+class Ray {
+  reach: f32 = 1.
+  point(t: f32): f32 {
+    return this.reach * t
+  }
+}
+
 declare const cam: uniform<Camera>
 declare const data: storage<array<f32>, "read_write">
 
 @fragment
 export function fs(uv: location<0, vec2>): vec4 {
-  const gain = uv.x
+  const ray = new Ray()
+  const gain = f32(2) * ray.point(uv.x)
   return cam.pos * gain
 }
 

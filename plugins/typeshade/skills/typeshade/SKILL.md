@@ -19,6 +19,8 @@ attributes `@vertex`, `@fragment` and `@compute`); do not "fix" those. And it mi
 loop whose step moves away from its bound). Trust the TypeShade tools below. For the same reason, do not run
 a code formatter's TypeScript rules over a shader: one that rewrites `1.` as `1` changes a float
 into an integer-written literal.
+`@typeshade/prettier-plugin` is Prettier with the attributes of a shader. It is not on npm yet, and
+it writes `1.` as `1` too, so run `check` after it.
 
 ## The working loop
 

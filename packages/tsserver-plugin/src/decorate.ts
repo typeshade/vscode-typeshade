@@ -28,6 +28,7 @@ import {
   toRenameLocations,
   toSignatureHelpItems,
   toTsDiagnostic,
+  withDeclarations,
   withoutSyntacticDuplicates,
   type ConvertContext,
 } from './convert.js';
@@ -393,7 +394,7 @@ export function decorate(
     const declarations = shade.getDefinition(fileName, at);
     return toReferencedSymbols(
       ctx,
-      references,
+      withDeclarations(references, declarations, options.ambientLibUri),
       declarations,
       identifierAt(fileName, position).name,
     );
@@ -404,7 +405,12 @@ export function decorate(
     const at = shade.positionAt(fileName, position);
     const references = shade.getReferences(fileName, at, { includeDeclaration: true });
     if (references.length === 0) return undefined;
-    return toReferenceEntries(ctx, references, shade.getDefinition(fileName, at));
+    const declarations = shade.getDefinition(fileName, at);
+    return toReferenceEntries(
+      ctx,
+      withDeclarations(references, declarations, options.ambientLibUri),
+      declarations,
+    );
   });
 
   override('getRenameInfo', (fileName, position, preferences) => {

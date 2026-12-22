@@ -281,8 +281,35 @@ built.push(
 // entry. It carries `typeshade/runtime` (the program runtime, compiler change 0025) and nothing
 // of the compiler: the extension host compiles and posts the manifests, and `webview.test.ts`
 // holds the bundle to that, since a webview that quietly grew the whole compiler would still work.
+//
+// `createDevice()` loads its CPU and WebGL2 tiers by a dynamic import, and an IIFE has no chunks, so
+// esbuild writes both into the one file. The Canvas asks for WebGPU alone (`prefer: ['webgpu']`),
+// so neither import ever runs. Each becomes a module that says so.
+const UNUSED_TIERS = new Map([
+  ['../../rhi/cpu.js', "export const cpuDevice = () => { throw new Error('no CPU tier'); };"],
+  [
+    '../gl.js',
+    "export const GlRuntimeImpl = class { constructor() { throw new Error('no WebGL2 tier'); } };",
+  ],
+]);
+const leftOut = new Set();
+const withoutUnusedTiers = {
+  name: 'without-unused-tiers',
+  setup(b) {
+    b.onResolve({ filter: /\/(cpu|gl)\.js$/ }, ({ path, kind, importer }) => {
+      if (kind !== 'dynamic-import' || !UNUSED_TIERS.has(path)) return undefined;
+      if (!importer.replaceAll('\\', '/').endsWith('/runtime/device/runtimes.ts')) return undefined;
+      leftOut.add(path);
+      return { path, namespace: 'unused-tier' };
+    });
+    b.onLoad({ filter: /.*/, namespace: 'unused-tier' }, ({ path }) => ({
+      contents: UNUSED_TIERS.get(path),
+    }));
+  },
+};
 const webview = await build({
   ...shared,
+  plugins: [withoutUnusedTiers],
   entryPoints: [join(root, 'packages/vscode-typeshade/src/webview/canvas.ts')],
   outfile: join(root, 'packages/vscode-typeshade/dist/webview/canvas.js'),
   platform: 'browser',
@@ -290,6 +317,12 @@ const webview = await build({
   target: 'es2022',
   metafile: true,
 });
+if (leftOut.size !== UNUSED_TIERS.size) {
+  // The compiler moved a tier's import: the Canvas would carry it again, with no other sign.
+  throw new Error(
+    `canvas.js: ${[...UNUSED_TIERS.keys()].filter((path) => !leftOut.has(path)).join(', ')} was not left out; read vendor/typeshade/src/runtime/device/runtimes.ts`,
+  );
+}
 built.push({
   outfile: 'packages/vscode-typeshade/dist/webview/canvas.js',
   bytes: webview.metafile.outputs[Object.keys(webview.metafile.outputs)[0]].bytes,

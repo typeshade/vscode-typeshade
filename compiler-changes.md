@@ -209,7 +209,7 @@ id first, then the pull request that did the work.
 - 0081, this pull request: pin `ee4f9ab` moves to `94203d3c`. The references document key types, dense numeric Records and host conversions. D1 remains open upstream.
 
 - 0082, #59: pin `85b803f9` includes the first private input-projection implementation from compiler PR #738. The host reference describes eligibility, complete logical validation and the full-layout fallbacks. Physical-device whole-call validation remains pending upstream.
-- 0083, #59: pin `85b803f9` includes compiler PR #736's runtime-information implementation integrated with 0082. The host reference describes `buildInfo`, `Device.info` and `Runtime.info`, nullable identity, immutable historical snapshots and truthful packaging provenance. These host names do not enter the shader ambient library.
+- 0083, #59: pin `85b803f9` includes compiler PR #736's runtime-information implementation integrated with 0082. The host reference describes `buildInfo`, `Device.info` and the info of the program runtime of that pin, nullable identity, immutable historical snapshots and truthful packaging provenance. These host names do not enter the shader ambient library.
 
 - 0084: pin `3b40e065e17fd4d6929d4c30ab45656da73f0fcd` includes
   typeshade/typeshade#743 and its public host example. The skill and host/language references
@@ -285,6 +285,8 @@ id first, then the pull request that did the work.
 - 0189: `select` and `?:` initializer inference: the literal-typing bullets in references/language.md. Handled in #68.
 - 0138: the host resources `array()`, `zeros()`, `uniform()` and `Buffer` replace `resident` and `Resident`: the tsserver fixtures use them and the views the pin writes, the skill's host and fuse text names `Buffer` with `set()`, `read()` and `dispose()`, and the history entries of this file that named the removed handle say what it was at that pin. Handled in #68.
 - 0142: objects are references and `@inout` and `@out` are refused (TS8073): the skill says so, the REFERENCES fixtures of the plugin and the MCP server show a function that writes the caller's object, the hover tests assert the compiler's new text, and the `&` inlay hint is removed with `inlay.ts` and its tests. Handled in #68.
+- 0174: `createRuntime()`, `runtime()` and `Runtime` go, and a `Device` loads and draws: `src/webview/canvas.ts` opens `createDevice({ prefer: ['webgpu'], programs })`, and references/host.md teaches the `Device`. The Canvas bundle grows from 413 KB to 436 KB: a device brings the kernel calls, and `scripts/build.mjs` leaves out its CPU and WebGL2 tiers, which the Canvas never asks for. Handled in #75.
+- 0197: `@typeshade/prettier-plugin` formats a shader file: SKILL.md names it, says that it is not on npm yet and that it rewrites `1.` as stock Prettier does. The extension has no formatter, so it owes nothing. Handled in #75.
 
 This adoption updates the compiler source pin and documentation. Publishing extension or npm
 packages is a separate release; this record does not claim publication.

@@ -6,8 +6,8 @@ A host uses a shader module one of three ways:
   runs on the CPU. A kernel function's loops run on the GPU when the compiler proves them
   independent, and a chain of kernel calls can run as one dispatch inside a `fuse` scope. A
   `@compute` entry dispatches on WebGPU, and a full-screen `@fragment` entry draws into a canvas.
-  The calls request a WebGPU device and make the pipelines themselves, or use the program
-  runtime's device once `configure({ runtime: rt })` names one.
+  The calls request a WebGPU device and make the pipelines themselves, or use the
+  device that `configure({ runtime: { device } })` names.
 - **It loads the compiled program into the program runtime**, `typeshade/runtime`, and draws and
   dispatches it with its own frames: the runtime handles the device, the pipelines, the bindings
   by name and the console, and the application ships no compiler.
@@ -200,7 +200,7 @@ rock.write(await fetchBlocks(`rock.${family}.3`), { mipLevel: 3 })
 Each refusal is a `TypeError` before the tier runs. `docs/use-typeshade-surface.md` §69 in
 `typeshade/typeshade` has every refusal and its words.
 
-`fp64Flavor` is `'float'` (the default) or `'integer'` on `createDevice(options)` and `configure(options)`.
+`fp64Flavor` is `'auto'` (the default), `'float'` or `'integer'` on `createDevice(options)` and `configure(options)`.
 `recommendFp64Flavor({ adapterInfo: adapter.info, userAgent })` recommends integer emulation on
 Apple GPUs and float emulation elsewhere. Pass its result as `fp64Flavor`; `device.fp64Flavor`
 reports the owner's choice, which entry specializations retain.
@@ -286,8 +286,8 @@ An exact revision requires a clean packaging build with a matching source and em
 Modified, stale, unknown and unstamped builds report `revision: null`; source imports stay unstamped.
 The runtime build, `Pack.compiler` and benchmark workload provenance remain separate facts.
 
-`device.info` and `rt.info` are deeply frozen, JSON-serializable snapshots of the actual opened device or context.
-Each has `build`, `tier`, `webgpu` and `webgl`. CPU snapshots have no GPU section.
+`device.info` is a deeply frozen, JSON-serializable snapshot of the actual opened device or context.
+It has `build`, `tier`, `webgpu` and `webgl`. CPU snapshots have no GPU section.
 WebGPU identity comes from the actual device, its retained creation adapter, or stays unavailable.
 Its provenance is `device`, `adapter` or `unavailable`. Features and limits describe the enabled device.
 A supplied device never causes a second adapter request to guess its identity.
@@ -529,20 +529,20 @@ A module's default export is its compiled program, the manifest (`Pack`), and
 runs it on WebGPU or on WebGL2. The runtime entry point imports no compiler.
 
 ```ts
-import { createRuntime } from 'typeshade/runtime'
+import { createDevice } from 'typeshade/runtime'
 import particles from './particles.shade.ts' // the manifest
 
-const rt = await createRuntime({ programs: [particles] }) // or { device }, the host's own
-const step = await rt.load(particles).compute('step')
-const frame = rt.frame()
+const device = await createDevice({ programs: [particles] }) // or { device }, the host's own
+const step = await device.load(particles).compute('step')
+const frame = device.frame()
 frame.dispatch(step, { params: { dt: 0.016 }, particles: gpuBuffer }, 64)
 await frame.submit() // the console lines print here
 ```
 
-- **The device** is the host's, `createRuntime({ device })`, which the runtime never destroys, or
-  one it requests with the features `programs` need. `runtime()` is the default runtime, on the
-  device the imported module's calls use.
-- **A program** is `rt.load(manifest)`, refused for another schema or a feature the device lacks.
+- **The device** is the host's, `createDevice({ device })`, which is never destroyed, or one it
+  requests with the features and limits `programs` need. `device.native` is the `GPUDevice`, `null` on the CPU tier, or the
+  `WebGL2RenderingContext`, and `await device.dispose()` ends it.
+- **A program** is `device.load(manifest)`, refused for another schema or a feature the device lacks.
   `program.compute(entry)` and `program.render(state)` resolve to cached pipelines laid out from
   the manifest; `state` holds the colour targets, depth, topology, culling and multisampling.
 - **Overrides by name.** `render({ targets, constants: { quality: 3 } })` and
@@ -566,7 +566,7 @@ await frame.submit() // the console lines print here
   `unfilterable-float`, so an `r32float` texture binds; one a sampler reads takes a filterable
   format.
 - **Bindings go by name**, `{ name: value }`: a plain host value, packed by the binding's layout;
-  a `Buffer`; a `Texture` or `Sampler` from `rt.texture()` and `rt.sampler()`; or the host's
+  a `Buffer`; a `Texture` or `Sampler` from `device.texture()` and `device.sampler()`; or the host's
   own `GPUBuffer`, `GPUTexture` or `GPUSampler`. An unknown name, a missing binding and a value of
   the wrong shape are a `TypeError` naming the entry, its line and the binding.
 - **Host bindings are checked from the module view.** The generated `name.shade.typeshade.ts` view
@@ -580,13 +580,13 @@ await frame.submit() // the console lines print here
   which resolves to `{ console: [{ entry, lines, dropped }, …] }`, a row per dispatch or draw that
   recorded.
   A host with encoders of its own records with `pipeline.dispatch(encoder, …)` and
-  `pipeline.draw(pass, …)` and submits with `rt.submit(encoder)`.
-- **One device for both layers.** `configure({ runtime: rt })` puts the imported module's calls on
-  `rt`'s device, so a `Buffer` or a `Texture` made on either is used on the other.
-- **The console.** A program loaded with its recorded variant, `rt.load(m, { console: true })`
+  `pipeline.draw(pass, …)` and submits with `device.submit(encoder)`.
+- **One device for both layers.** `configure({ runtime: { device: device.native } })` puts the
+  imported module's calls on that device, so a `Buffer` or a `Texture` made on either is used on the other.
+- **The console.** A program loaded with its recorded variant, `device.load(m, { console: true })`
   (the default when the manifest carries one), prints each event after the submit that ran it, or
-  hands it to `createRuntime({ console: sink })`.
-- **The load-time emitter.** `createRuntime({ emit: repack })`, with `repack` from
+  hands it to `createDevice({ console: sink })`.
+- **The load-time emitter.** `createDevice({ emit: repack })`, with `repack` from
   `typeshade/emit`, records the console of a program whose build did not, from the IR the
   manifest carries when built with `ir: true`. Only the package version that wrote the IR reads
   it.
@@ -598,9 +598,11 @@ await frame.submit() // the console lines print here
 - **Reading a texture back.** `texture.read()` gives its bytes, rows tightly packed, for any
   uncompressed format and `depth32float`; `texture.readFloats()` gives the same channels as numbers
   (a float format decoded, `unorm` 0 to 1). Either reads what was submitted before the call.
-- **The tier.** `rt.tier` is `'webgpu'` or `'webgl2'`. The runtime runs on the tier of the device it
-  is given, and `createRuntime({ prefer })` orders the tiers when it makes one. It has no CPU tier,
-  and `configure({ runtime })` takes no WebGL2 runtime.
+- **The tier.** `device.tier` is `'webgpu'`, `'webgl2'` or `'cpu'`. The device runs on the tier of
+  the device it is given, and `createDevice({ prefer })` orders the tiers when it makes one. The
+  default order is `['webgpu', 'webgl2', 'cpu']`; a list of one tier makes it required.
+  `configure({ runtime })` takes no WebGL2 context. The options `console`, `consoleBytes` and
+  `emit` throw on the WebGL2 tier, so name a tier that records with them: `prefer: ['webgpu']`.
 
 ## compile() and reflect()
 

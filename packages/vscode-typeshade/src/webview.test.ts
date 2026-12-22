@@ -11,12 +11,16 @@ const BUNDLE = fileURLToPath(new URL('../dist/webview/canvas.js', import.meta.ur
 describe('the Canvas webview bundle', () => {
   it('is built, and is the runtime and not the compiler', () => {
     expect(existsSync(BUNDLE), `${BUNDLE} is missing; run npm run build`).toBe(true);
-    // The runtime alone is about 50 KB; the compiler with TypeScript is over 10 MB. A bound
-    // between them says which one this is without pinning the runtime's size to the byte.
+    // The runtime alone is about 440 KB; the compiler with TypeScript is over 10 MB. A bound
+    // between them says which one this is without pinning the runtime's size to the byte. It
+    // also holds out the CPU and WebGL2 tiers, which bring the file to 680 KB.
     expect(statSync(BUNDLE).size).toBeLessThan(500 * 1024);
     const text = readFileSync(BUNDLE, 'utf8');
     expect(text).not.toMatch(/createSourceFile|SyntaxKind|typescript/);
-    expect(text).toContain('createRuntime');
+    expect(text).toContain('createDevice');
+    expect(text).not.toContain('texSubImage2D');
+    expect(text).toContain('no WebGL2 tier');
+    expect(text).toContain('no CPU tier');
   });
 
   it('is a script a webview can load with a plain tag under the panel policy', () => {

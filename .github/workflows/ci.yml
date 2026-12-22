@@ -103,9 +103,8 @@ jobs:
     # What a compiler bump owes this repository. A doc, package or test that still names an
     # export or a file the new pin removes fails here, as does a compiler ThenChange target in
     # this repository (a `//vscode-typeshade/...` path) that this branch did not change; then this
-    # repository's own IfChange pairs are held to the diff. Both scripts run from the pinned
-    # compiler (vendor/typeshade/scripts/downstream-impact.ts and ifchange.ts), so a pin from
-    # before they existed skips the job's checks.
+    # repository's own IfChange pairs are held to the diff. `ifchange.ts` runs from the pinned
+    # compiler, and `downstream-impact.ts` from the commit that `IMPACT_SCRIPT` names.
     name: compiler bump impact
     # A pull request, or a run dispatched on a branch: pin-compiler.yml opens its pull request
     # with GITHUB_TOKEN, which starts no pull_request run, and dispatches this workflow instead.
@@ -124,12 +123,16 @@ jobs:
       - name: What the compiler bump owes this repository
         env:
           BASE: ${{ github.base_ref || 'main' }}
+          # The script of the pin (6cc14c4e) reads the path `typeshade/runtime` as a use of the
+          # removed export `runtime`. This compiler commit holds the fix (typeshade/typeshade#2697),
+          # and TypeScript 7.1 too, which the pin cannot take yet (#76). When the pin passes this
+          # commit, delete it and run the script of vendor/typeshade again.
+          IMPACT_SCRIPT: 0c2eed4439c0fcdff2a8cf8fa6d9820ed3c4a6bb
         run: |
-          if [ ! -f vendor/typeshade/scripts/downstream-impact.ts ]; then
-            echo "The pinned compiler predates scripts/downstream-impact.ts; nothing to check."
-            exit 0
-          fi
-          bun vendor/typeshade/scripts/downstream-impact.ts --repo vscode-typeshade \
+          git clone --quiet --filter=blob:none --no-checkout \
+            https://github.com/typeshade/typeshade "$RUNNER_TEMP/impact"
+          git -C "$RUNNER_TEMP/impact" checkout --quiet "$IMPACT_SCRIPT"
+          bun "$RUNNER_TEMP/impact/scripts/downstream-impact.ts" --repo vscode-typeshade \
             --submodule vendor/typeshade --base "origin/$BASE" --check
           TYPESHADE_DOCS_ROOT="$PWD" bun vendor/typeshade/scripts/ifchange.ts --base "origin/$BASE"
 
