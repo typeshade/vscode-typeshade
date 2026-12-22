@@ -2,8 +2,7 @@
 
 Status: **proposal**, with all three built and tested in the pull request that adds this file,
 and `@typeshade/mcp` on npm since 2026-09-23 (§6). The owner answered its open questions on
-the same day, taking every suggestion (§8). The pinned compiler is `typeshade/typeshade` at
-`7f4317a9`, as in `docs/design.md`. Every claim about the compiler names the file it comes from,
+the same day, taking every suggestion (§8). The pinned compiler is the commit of `vendor/typeshade`, past TypeScript 7.1 since #79; before that it was `7f4317a9`, as in `docs/design.md`. Every claim about the compiler names the file it comes from,
 and every claim about another tool names where it was checked, because the tools this document
 compares move faster than the compiler does.
 
@@ -55,10 +54,9 @@ among them, the answers `docs/design.md` §3 maps.
 
 Three things keep that from being the whole answer today. The plugin is not on npm
 (`docs/design.md` §7), so there is nothing to name. The TypeScript versions need care:
-TypeScript 7 has no tsserver at all, and the compiler's own peer range stops before 6 (its
-`package.json`), so the language server has to run the project's TypeScript 5, which
-`typescript-language-server` 6 did here through its `tsserver.path` option although its README
-now asks for TypeScript 6. And each agent wires a language server in its own way (a Claude Code
+TypeScript 7 has no tsserver at all, so the language server has to run a TypeScript 5 or 6 beside the
+7.1 that the compiler asks. `typescript-language-server` 6 ran 5.6.3 here through its `tsserver.path`
+option, although its README now asks for TypeScript 6. And each agent wires a language server in its own way (a Claude Code
 plugin's `lspServers`, Serena's configuration, lsmcp's), while one MCP server works in Claude
 Code, Codex, Cursor, Gemini CLI and VS Code alike.
 

@@ -1,6 +1,6 @@
 # TypeShade in the editor: architecture and decisions
 
-Status: **proposal** for review. The pinned compiler is `typeshade/typeshade` at `7f4317a9`
+Status: **proposal** for review. The pinned compiler is the commit of `vendor/typeshade`, past TypeScript 7.1 since #79; before that it was `7f4317a9`
 (2026-12-21, 07:04 UTC). The move from `3e1e8420` (2026-10-27 UTC) changes one row of §3:
 `getDefinitionAndBoundSpan` answers a built-in name with its declaration in
 `lib.typeshade.d.ts`, which the plugin writes and names through the host field `ambientLibUri`
@@ -290,12 +290,12 @@ could not reach the host's instance at all.
 
 **Decision: by the directive, read off the parsed source file, never by the file name.**
 
-The rule is the compiler's own: `hasUseTypeshadeDirective(sourceFile)`, exported from the
-package root (`src/index.ts`, from `src/compiler/ts/directive.js`), which returns true when any
-top-level statement is an `ExpressionStatement` whose expression is a string literal with the
-exact text `use typeshade` (`src/compiler/ts/directive.ts`). Using the compiler's exported
-predicate rather than a copy is what keeps the editor's answer and the compiler's answer the
-same when the rule changes.
+The rule is the compiler's own: a top-level statement that is the string literal `use typeshade`. The
+compiler exports it as `hasUseTypeshadeDirective(text)` (`src/compiler/ts/directive.ts`), which scans
+the text since TypeScript 7.1. The plugin applies the same rule to the file tsserver has already
+parsed, with tsserver's own TypeScript, and shares the exact string, `USE_TYPESHADE`
+(`packages/tsserver-plugin/src/directive.ts`). The extension and the MCP server have no parsed file
+and ask the compiler.
 
 `.shade.ts` is a convention for what a shader is, and a useful one: it is what the examples are
 named. It is not the rule for that, because the compiler's rule is the directive, and an

@@ -9,13 +9,16 @@
 // A `ts.is*` predicate compares `node.kind` against its own module's `SyntaxKind` table. Two
 // TypeScript instances in one process have two tables, and the numbers move between releases. The
 // nodes here come from TSSERVER's program, so they carry the host's numbering; the compiler's
-// predicate carries whatever `typescript` the compiler's own import resolved to. In this
+// predicate carried whatever `typescript` the compiler's own import resolved to. In this
 // repository's own test harness those are the same copy, so the mismatch is invisible. In a real
 // VS Code they are not: the editor's tsserver was TypeScript 6.0.3 and the plugin's import
 // resolved to 5.6.3, `isExpressionStatement` accepted a node it should not have, and the very
 // first `navtree` request died with `Cannot read properties of undefined (reading 'kind')`,
 // taking every diagnostic in the window with it. `packages/vscode-typeshade/test-electron/` is
 // what found that, and it is the only kind of test that could.
+//
+// Since TypeScript 7.1 the compiler's predicate takes text and no node. It would work here, and it
+// would scan again what tsserver has parsed.
 //
 // So: the rule is the compiler's, applied with the instance that owns the node.
 
