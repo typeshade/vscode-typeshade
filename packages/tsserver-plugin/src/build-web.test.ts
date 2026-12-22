@@ -9,6 +9,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,13 +28,14 @@ import { DRIVER } from './web-driver.js';
 
 const WEB_BUNDLE = fileURLToPath(new URL('../dist/index.web.js', import.meta.url));
 const DESKTOP_BUNDLE = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+const WASM = fileURLToPath(new URL('../dist/tsc.wasm.gz', import.meta.url));
 /** Any file inside this repository resolves the workspace's own `typescript`, which is the
  *  stand-in for the instance a real host hands the plugin. */
 const TS_FROM = fileURLToPath(import.meta.url);
 
 /** The bytes of a bundle whose size a browser worker pays for on every start. The measured size
- *  is about 4.4 MiB; this is the ceiling, not the target. */
-const SIZE_LIMIT = 8 * 1024 * 1024;
+ *  is about 2.6 MiB; this is the ceiling, not the target. */
+const SIZE_LIMIT = 4 * 1024 * 1024;
 
 interface Case {
   readonly name: string;
@@ -53,6 +55,8 @@ interface CaseResult {
   name: string;
   createThrew?: string;
   decorationFailed?: boolean;
+  /** What the plugin answered before the compiler ran, and after. */
+  early: Record<string, Diagnostic[] | { threw: string }>;
   diagnostics: Record<string, Diagnostic[] | { threw: string }>;
   hover: ({ display: string; documentation: string } | null | { threw: string })[];
   definition: unknown[];
@@ -60,6 +64,8 @@ interface CaseResult {
 
 interface DriverOutput {
   globalsLeft: string[];
+  /** How often the bundle fetched the compiler's wasm build. */
+  fetched: number;
   results: CaseResult[];
 }
 
@@ -70,14 +76,19 @@ function drive(options: {
   mode: 'semantic' | 'partial';
   stripGlobals: boolean;
   nodeLikeShim?: boolean;
+  isolated?: boolean;
+  /** The wasm build the bundle's `fetch` gets; `null` is a server that has none. */
+  wasm?: string | null;
   cases: readonly Case[];
 }): DriverOutput {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-web-'));
   try {
-    const bundle = join(dir, options.kind === 'web' ? 'plugin.mjs' : 'plugin.cjs');
-    cpSync(options.kind === 'web' ? WEB_BUNDLE : DESKTOP_BUNDLE, bundle);
+    // The desktop bundle stays where it is: it finds the native compiler from its own place.
+    const bundle = options.kind === 'web' ? join(dir, 'plugin.mjs') : DESKTOP_BUNDLE;
+    if (options.kind === 'web') cpSync(WEB_BUNDLE, bundle);
     const config = join(dir, 'config.json');
-    writeFileSync(config, JSON.stringify({ ...options, bundle, tsFrom: TS_FROM }));
+    const wasm = options.wasm === null ? undefined : (options.wasm ?? WASM);
+    writeFileSync(config, JSON.stringify({ ...options, wasm, bundle, tsFrom: TS_FROM }));
     const driver = join(dir, 'driver.mjs');
     writeFileSync(driver, DRIVER);
     let stdout: string;
@@ -100,19 +111,24 @@ function drive(options: {
   }
 }
 
-function codesOf(result: CaseResult, file: string): number[] {
-  const found = result.diagnostics[file];
+function codesOf(
+  result: CaseResult,
+  file: string,
+  when: 'early' | 'diagnostics' = 'diagnostics',
+): number[] {
+  const found = result[when][file];
   if (found === undefined || !Array.isArray(found)) {
     throw new Error(`no diagnostics for ${file}: ${JSON.stringify(found)}`);
   }
   return found.map((d) => d.code);
 }
 
-/** A result without its log lines: the two bundles log the same text, but the comparison is about
- *  what an editor would show. */
-function withoutLogs(result: CaseResult & { logs?: string[] }): Omit<CaseResult, 'logs'> {
-  const { logs, ...rest } = result;
+/** A result without its log lines and without what came before the compiler ran, which the desktop
+ *  never waits for: the comparison is about what an editor shows in the end. */
+function settled(result: CaseResult & { logs?: string[] }): Omit<CaseResult, 'logs' | 'early'> {
+  const { logs, early, ...rest } = result;
   void logs;
+  void early;
   return rest;
 }
 
@@ -206,6 +222,70 @@ describe('the web bundle, loaded with none of node around it', () => {
   });
 });
 
+describe('the web bundle while its compiler starts', () => {
+  const shaders: Case[] = [
+    {
+      name: 'a shader and a plain file',
+      files: { '/p/a.shade.ts': BROKEN, '/p/b.ts': PLAIN_TS },
+      diagnosticsOf: ['/p/a.shade.ts', '/p/b.ts'],
+    },
+    {
+      name: 'a second project',
+      files: { '/p/a.shade.ts': BROKEN },
+      diagnosticsOf: ['/p/a.shade.ts'],
+    },
+  ];
+  const plain: Case[] = [
+    {
+      name: 'a project with no shader',
+      files: { '/p/b.ts': PLAIN_TS },
+      diagnosticsOf: ['/p/b.ts'],
+      probes: [{ file: '/p/b.ts', find: 'n: number', delta: 0 }],
+    },
+  ];
+  const semantic = { kind: 'web', mode: 'semantic', stripGlobals: true, isolated: true } as const;
+
+  it('says nothing about a shader, not TS8081, and answers a plain file at once', () => {
+    const output = drive({ ...semantic, cases: shaders });
+    const [first, second] = output.results;
+    expect(codesOf(first, '/p/a.shade.ts', 'early')).toEqual([]);
+    expect(codesOf(first, '/p/b.ts', 'early')).toContain(2322);
+    expect(codesOf(first, '/p/a.shade.ts')).toEqual([8004]);
+    // One worker has one compiler, so the second project finds it running.
+    expect(codesOf(second, '/p/a.shade.ts', 'early')).toEqual([8004]);
+    expect(output.fetched).toBe(1);
+  });
+
+  it('downloads nothing for a project with no shader', () => {
+    const output = drive({ ...semantic, cases: plain });
+    expect(output.fetched).toBe(0);
+    expect(codesOf(output.results[0], '/p/b.ts')).toContain(2322);
+  });
+
+  it('downloads nothing in the syntax server of an isolated page', () => {
+    const output = drive({ ...semantic, mode: 'partial', cases: shaders });
+    expect(output.fetched).toBe(0);
+    expect(codesOf(output.results[0], '/p/a.shade.ts')).toEqual([]);
+  });
+
+  it('leaves a shader to TypeScript when the compiler does not start', () => {
+    const output = drive({ ...semantic, wasm: null, cases: shaders });
+    const [first] = output.results;
+    expect(codesOf(first, '/p/a.shade.ts', 'early')).toEqual([]);
+    expect(codesOf(first, '/p/a.shade.ts')).toContain(1206);
+    expect(codesOf(first, '/p/a.shade.ts')).not.toContain(8081);
+    expect(output.fetched).toBe(1);
+  });
+
+  it('takes a wasm build that the server has already unpacked', () => {
+    const wasm = createRequire(import.meta.url).resolve(
+      '@typescript/typescript-wasip1-wasm/lib/tsc.wasm',
+    );
+    const output = drive({ ...semantic, wasm, cases: shaders });
+    expect(codesOf(output.results[0], '/p/a.shade.ts')).toEqual([8004]);
+  });
+});
+
 describe('the web bundle against the desktop bundle', () => {
   // The same six-plus programs go through both bundles, and every diagnostic, hover and
   // definition must come back identical. What this rules out is the minifier having changed a
@@ -279,8 +359,8 @@ describe('the web bundle against the desktop bundle', () => {
       const twin = desktop.results[index];
       expect(result.name).toBe(twin.name);
       expect(result.createThrew, result.name).toBeUndefined();
-      const webRest = withoutLogs(result);
-      const desktopRest = withoutLogs(twin);
+      const webRest = settled(result);
+      const desktopRest = settled(twin);
       expect(webRest, result.name).toEqual(desktopRest);
     }
     // Not vacuous: the programs were actually answered, with the diagnostics they should have.

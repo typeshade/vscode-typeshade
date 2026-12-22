@@ -74,7 +74,7 @@ Web 1.139.1 and 1.110.0 in Chromium; other browsers were not tested.
 
 ## Requirements
 
-VS Code 1.90 or newer on the desktop (see above for the web). A repository that pins its own `typescript` gets the plugin too: the
+VS Code 1.94 or newer on the desktop (see above for the web). A repository that pins its own `typescript` gets the plugin too: the
 extension enables it for the workspace TypeScript version.
 
 The status bar names the entry points of a shader file, and says so when TypeScript is still

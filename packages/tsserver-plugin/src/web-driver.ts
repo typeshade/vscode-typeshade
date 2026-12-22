@@ -17,6 +17,12 @@
 // host serves (snapshots, its own `readFile`), `serverOnly` are files ONLY `serverHost.readFile`
 // serves, and a probe is `{ file, find, delta }` naming a position by text, for hover and
 // definition. The output is one JSON line.
+//
+// The web bundle fetches the compiler's wasm build and starts it (`web-compiler.ts`). `wasm` is the
+// file that the driver's own `fetch` answers with, and `isolated` is what the bundle reads as
+// `crossOriginIsolated`. The bundle answers the first round of questions before the compiler runs;
+// `early` keeps those diagnostics. The driver then waits, as an editor does, until the plugin asks
+// for a refresh, and asks again. `fetched` counts the downloads.
 
 /** The driver's source. No backticks and no `${`: it sits in a template literal. */
 export const DRIVER = String.raw`
@@ -25,13 +31,27 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const config = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+let fetched = 0;
+globalThis.fetch = async () => {
+  fetched++;
+  if (config.wasm === undefined) return new Response('', { status: 404 });
+  return new Response(readFileSync(config.wasm));
+};
+globalThis.crossOriginIsolated = config.isolated === true;
 const ts = createRequire(config.tsFrom)('typescript');
+const NodeBuffer = Buffer;
 const desktop = config.kind === 'desktop' ? createRequire(config.bundle)(config.bundle) : undefined;
 
 if (config.stripGlobals) {
   for (const name of ['process', 'Buffer', 'setImmediate', 'clearImmediate', 'require']) {
     delete globalThis[name];
   }
+  // Node's own Response reads the global Buffer at each use, and a browser's does not. So Node's
+  // code still finds it, and the bundle does not.
+  Object.defineProperty(globalThis, 'Buffer', {
+    configurable: true,
+    get: () => (/\(node:/.test(new Error().stack.split('\n')[2]) ? NodeBuffer : undefined),
+  });
 }
 if (config.nodeLikeShim) {
   // What a bundler's or a worker's shim can leave behind: a \`process\` with a \`nextTick\` and a
@@ -58,7 +78,7 @@ const attempt = (thunk) => {
   }
 };
 
-function run(c) {
+async function run(c) {
   const texts = new Map(Object.entries(c.files));
   const serverTexts = new Map(Object.entries(c.serverOnly ?? {}));
   const host = {
@@ -91,13 +111,21 @@ function run(c) {
     languageService: service,
     languageServiceHost: host,
     serverHost: { readFile: (f) => serverTexts.get(f) ?? texts.get(f) },
-    project: { projectService: { logger: { info: (m) => logs.push(m) } } },
+    project: {
+      projectService: {
+        logger: { info: (m) => logs.push(m) },
+        serverMode: mode,
+      },
+      refreshDiagnostics: () => refreshed(),
+    },
   };
+  let refreshed;
+  const refresh = new Promise((done) => (refreshed = done));
   const decorated = attempt(() => factory({ typescript: ts }).create(info));
-  const result = { name: c.name, diagnostics: {}, hover: [], definition: [] };
+  const result = { name: c.name, early: {}, diagnostics: {}, hover: [], definition: [] };
   if (decorated.threw) return { ...result, createThrew: decorated.threw };
-  for (const f of c.diagnosticsOf) {
-    result.diagnostics[f] = attempt(() =>
+  const diagnosticsOf = (f) =>
+    attempt(() =>
       [...decorated.getSyntacticDiagnostics(f), ...decorated.getSemanticDiagnostics(f)].map((d) => ({
         code: d.code,
         source: d.source,
@@ -107,7 +135,13 @@ function run(c) {
         text: text(d.messageText),
       })),
     );
+  for (const f of c.diagnosticsOf) result.early[f] = diagnosticsOf(f);
+  // Nothing is awaited when nothing was fetched: the compiler runs already, or never will.
+  if (fetched > settled) {
+    await refresh;
+    settled = fetched;
   }
+  for (const f of c.diagnosticsOf) result.diagnostics[f] = diagnosticsOf(f);
   for (const p of c.probes ?? []) {
     const at = c.files[p.file].indexOf(p.find) + p.delta;
     result.hover.push(
@@ -141,5 +175,8 @@ function run(c) {
   return result;
 }
 
-console.log(JSON.stringify({ globalsLeft, results: config.cases.map(run) }));
+let settled = 0;
+const results = [];
+for (const c of config.cases) results.push(await run(c));
+console.log(JSON.stringify({ globalsLeft, fetched, results }));
 `;

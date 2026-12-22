@@ -39,14 +39,15 @@
 
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import { crc32, gzipSync } from 'node:zlib';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The compiler's published specifiers, resolved to the pinned submodule. The same four
+/** The compiler's published specifiers, resolved to the pinned submodule. The same five
  *  mappings are in `tsconfig.base.json` `paths` for type-checking and in `vitest.config.mts`
  *  for the tests; all three go away together on the day `typeshade` is on npm. */
 const alias = {
@@ -54,6 +55,61 @@ const alias = {
   'typeshade/language-service': join(root, 'vendor/typeshade/src/language-service/index.ts'),
   'typeshade/debug': join(root, 'vendor/typeshade/src/debug.ts'),
   'typeshade/runtime': join(root, 'vendor/typeshade/src/runtime.ts'),
+  'typeshade/wasm': join(root, 'vendor/typeshade/src/wasm.ts'),
+};
+
+/** The release of TypeScript the compiler is written against, installed as `typescript-7` beside
+ *  the classic `typescript` the plugin, its tests and eslint use (`docs/design.md` §2). A bundle
+ *  that carries the compiler carries its JavaScript; the compiler itself is a native program that
+ *  the JavaScript starts. */
+const { version: typescript7 } = JSON.parse(
+  readFileSync(join(root, 'node_modules/typescript-7/package.json'), 'utf8'),
+);
+
+/** `typescript/sync`, `typescript/ast` and the other subpaths the compiler imports, in a bundle that
+ *  inlines them. */
+const inlineTypescript = { typescript: 'typescript-7' };
+
+/** Corrects where the inlined TypeScript looks for its native program.
+ *
+ *  `lib/getExePath.js` finds the package `@typescript/typescript-<platform>-<arch>` from its own
+ *  file, which it takes for `typescript/lib/`. Inlined, its file is the bundle, and the lookup reads
+ *  the package.json of whatever package the bundle is in. This gives it the `lib/` directory of the
+ *  installed TypeScript of the same version: `typescript` in the packaged extension, and
+ *  `typescript-7` in this repository. Everything else in the file stays TypeScript's own, the check
+ *  of who owns the program included. */
+const nativeTypescript = {
+  name: 'native-typescript',
+  setup(b) {
+    b.onLoad({ filter: /[\\/]typescript-7[\\/]lib[\\/]getExePath\.js$/ }, ({ path }) => {
+      const source = readFileSync(path, 'utf8');
+      const from = 'url.fileURLToPath(import.meta.url)';
+      if (source.split(from).length !== 2) {
+        throw new Error(`${path}: expected one ${from}; read what TypeScript changed`);
+      }
+      return {
+        contents:
+          source.replace(from, 'installedTypescript({ fs, module, path })') +
+          `
+function installedTypescript({ fs, module, path }) {
+  const require = module.createRequire(import.meta.url);
+  for (const name of ['typescript', 'typescript-7']) {
+    let manifest;
+    try {
+      manifest = require.resolve(name + '/package.json');
+    } catch {
+      continue;
+    }
+    if (JSON.parse(fs.readFileSync(manifest, 'utf8')).version === ${JSON.stringify(typescript7)}) {
+      return path.join(path.dirname(manifest), 'lib', 'getExePath.js');
+    }
+  }
+  throw new Error('TypeScript ${typescript7} is not installed beside ' + import.meta.url);
+}
+`,
+      };
+    });
+  },
 };
 
 /** What every bundle shares: it is bundled, and the compiler's specifiers resolve to the
@@ -83,7 +139,12 @@ const nodeOnly = {
 };
 
 /** The node bundles' options, which is what `bundle()` builds from unless it is given others. */
-const common = { ...shared, ...nodeOnly };
+const common = {
+  ...shared,
+  ...nodeOnly,
+  alias: { ...alias, ...inlineTypescript },
+  plugins: [nativeTypescript],
+};
 
 /**
  * Builds one package.
@@ -181,6 +242,7 @@ built.push(
     define: { 'process.browser': 'true' },
     base: {
       ...shared,
+      alias: { ...alias, ...inlineTypescript },
       platform: 'browser',
       format: 'esm',
       target: 'es2022',
@@ -188,6 +250,22 @@ built.push(
     },
   }),
 );
+
+// The compiler for the web: TypeScript's wasm build with gzip, beside the web plugin, which unpacks
+// it (`packages/tsserver-plugin/src/web-compiler.ts`). Packing 54 MB takes some seconds, so a build
+// keeps the file it finds when that holds the same bytes: gzip ends with the checksum and the length
+// of what it packed.
+const WASM = 'packages/tsserver-plugin/dist/tsc.wasm.gz';
+const wasm = readFileSync(
+  join(root, 'node_modules/@typescript/typescript-wasip1-wasm/lib/tsc.wasm'),
+);
+const trailer = Buffer.alloc(8);
+trailer.writeUInt32LE(crc32(wasm), 0);
+trailer.writeUInt32LE(wasm.length, 4);
+if (!existsSync(join(root, WASM)) || !readFileSync(join(root, WASM)).subarray(-8).equals(trailer)) {
+  writeFileSync(join(root, WASM), gzipSync(wasm, { level: 9 }));
+}
+built.push({ outfile: WASM, bytes: statSync(join(root, WASM)).size });
 
 built.push(
   await bundle({

@@ -100,7 +100,7 @@ export function shaderReader(
   return (uri) => {
     const text = read(uri);
     if (text === undefined) return undefined;
-    return isPackageJson(uri) || isTypeshadeSource(text, uri) ? text : undefined;
+    return isPackageJson(uri) || isTypeshadeSource(text) ? text : undefined;
   };
 }
 

@@ -2,7 +2,7 @@
 
 `docs/design.md` §1 chooses a TypeScript server plugin over a standalone language server, and
 the choice turns on one number. A `"use typeshade"` file has to be type-checked by a program
-built with `lib: []` and the ambient `SHADE_DTS` (`src/language-service/host.ts`,
+built with `lib: []` and the ambient `SHADE_DTS` (`src/language-service/session/compiler-options.ts`,
 `typeshadeCompilerOptions`), while tsserver's own project has the standard library. So the
 plugin runs a `TypeshadeLanguageService` of its own beside the project's, and the question is
 what that second program costs.

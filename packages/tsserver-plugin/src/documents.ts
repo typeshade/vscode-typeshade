@@ -6,7 +6,7 @@
 // agree about what the user typed without the plugin watching the filesystem.
 //
 // Three transitions are handled here, and each exists because of something in the service's
-// host (`vendor/typeshade/src/language-service/host.ts`):
+// session (`vendor/typeshade/src/language-service/session/`):
 //
 //   a file loses its directive   closed, or the TypeShade program holds it forever: the file is
 //                                still in the project, so pruning cannot reach it

@@ -12,6 +12,7 @@
 
 import type ts from 'typescript';
 import { createTypeshadeLanguageService, type TypeshadeLanguageService } from './compiler.js';
+import { withoutCompiler } from './compiler-loss.js';
 import { DocumentSync, type SyncHost } from './documents.js';
 import { isTypeshadeFile } from './directive.js';
 import { withProgramNames } from './program-names.js';
@@ -68,6 +69,18 @@ export type Log = (message: string) => void;
  *  practice is a package's `package.json`. */
 export type ReadFrom = 'languageServiceHost' | 'serverHost';
 
+/** The compiler's start, where the plugin has to make it: on the web (`web-compiler.ts`). */
+export interface CompilerStart {
+  /** `absent` in a server that must not start one, `idle` before the first shader, `failed` when
+   *  the start did not work and is not tried again. */
+  state(): 'absent' | 'idle' | 'starting' | 'ready' | 'failed';
+  /** Starts the compiler unless it runs, starts or must not. Calls `settled` when that start is
+   *  over, whether it worked or not. */
+  start(settled: () => void, log: Log): void;
+  /** The compiler said that it is not there although `state` says `ready`: it stopped. */
+  stopped(): void;
+}
+
 /** How a decoration is set up; every field is optional and the default is the desktop path. */
 export interface DecorateOptions {
   /** Where `readFile` comes from. Desktop uses `info.languageServiceHost.readFile`. The web
@@ -81,6 +94,9 @@ export interface DecorateOptions {
    *  at this file, and the editor opens it there. Without it a definition of an ambient name
    *  has no location. */
   ambientLibUri?: string;
+  /** The start of the compiler for one project's server. The desktop has none: the first request
+   *  starts the native program there. */
+  compiler?: (info: ts.server.PluginCreateInfo) => CompilerStart;
 }
 
 /**
@@ -127,27 +143,52 @@ export function decorate(
   let sync: DocumentSync | undefined;
   // Wrapped, so an untitled editor's file, whose name has no extension, is one the service's
   // program holds (`program-names.ts`).
-  const shade: TypeshadeLanguageService = withProgramNames(
-    createTypeshadeLanguageService({
-      readDocument: (uri) => sync?.readDocument(uri),
-      ambientLibUri: options.ambientLibUri,
-    }),
+  const compiler = options.compiler?.(info);
+  const shade: TypeshadeLanguageService = withoutCompiler(
+    withProgramNames(
+      createTypeshadeLanguageService({
+        readDocument: (uri) => sync?.readDocument(uri),
+        ambientLibUri: options.ambientLibUri,
+      }),
+    ),
+    {
+      absent: compiler && (() => compiler.stopped()),
+      lost: (request, error) => {
+        log(`[typeshade] the compiler was lost during ${request}: ${error.message}`);
+      },
+    },
   );
   sync = new DocumentSync(
     typescript,
     syncHostOf(info, options.readFrom ?? 'languageServiceHost'),
     shade,
   );
+  /** Tells the editor to ask for diagnostics again. One function for the project, so that a start
+   *  many requests wait for calls it once. */
+  const refresh = (): void => info.project.refreshDiagnostics();
+
   const ctx: ConvertContext = { typescript, shade };
   const documents = sync;
 
   /** Whether this request is about a TypeShade file, having brought the file into the TypeShade
-   *  program (or taken it out, when its directive was just deleted). */
+   *  program (or taken it out, when its directive was just deleted).
+   *
+   *  Where the plugin starts the compiler, the first shader does it, so a window with no shader
+   *  never loads it. Until it runs, the service answers a shader with nothing; when it runs, the
+   *  editor is told to ask again. A compiler that could not start leaves the file to TypeScript, as
+   *  a plugin that could not load does. */
   function isShade(fileName: string): boolean {
     const directive = isTypeshadeFile(typescript, inner, fileName);
+    if (directive && compiler !== undefined) {
+      if (compiler.state() === 'failed') return false;
+      compiler.start(refresh, log);
+    }
     const held = documents.sync(fileName, directive);
     return directive && held;
   }
+
+  /** Whether there is a compiler to ask now. On the desktop there is: a request starts it. */
+  const compilerRuns = (): boolean => compiler === undefined || compiler.state() === 'ready';
 
   /** The service's own source file for a synced document, for the spans a conversion needs. */
   function sourceFileOf(fileName: string): ts.SourceFile | undefined {
@@ -263,6 +304,7 @@ export function decorate(
 
   override('getSemanticDiagnostics', (fileName) => {
     if (!isShade(fileName)) return inner.getSemanticDiagnostics(fileName);
+    if (!compilerRuns()) return [];
     const sourceFile = sourceFileOf(fileName);
     if (!sourceFile) return inner.getSemanticDiagnostics(fileName);
     // Deduplicated BEFORE conversion, while `source` still says which half a diagnostic came
@@ -460,8 +502,14 @@ export function decorate(
     return locations.length === 0 ? undefined : locations;
   });
 
+  /** Whether the outline comes from TypeScript: for a file that is no shader, and for a shader while
+   *  there is no compiler, since the outline is syntax and TypeScript's is right about it. On the
+   *  web VS Code asks the syntax server for it, which never has a compiler (`web.ts`). */
+  const outlineFromTypescript = (fileName: string): boolean =>
+    !isShade(fileName) || !compilerRuns();
+
   override('getNavigationTree', (fileName) => {
-    if (!isShade(fileName)) return inner.getNavigationTree(fileName);
+    if (outlineFromTypescript(fileName)) return inner.getNavigationTree(fileName);
     const symbols = shade.getDocumentSymbols(fileName);
     return toNavigationTree(
       ctx,
@@ -473,7 +521,7 @@ export function decorate(
   });
 
   override('getNavigationBarItems', (fileName) => {
-    if (!isShade(fileName)) return inner.getNavigationBarItems(fileName);
+    if (outlineFromTypescript(fileName)) return inner.getNavigationBarItems(fileName);
     return toNavigationBarItems(ctx, fileName, shade.getDocumentSymbols(fileName));
   });
 

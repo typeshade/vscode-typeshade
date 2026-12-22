@@ -12,9 +12,20 @@
 // (`Project.readFile` is `projectService.host.readFile`), so the desktop entry keeps
 // `languageServiceHost.readFile` and nothing about it changes. This module must stay free of
 // Node imports: a browser bundle has no `process`, `Buffer` or `require`.
+//
+// It also starts the compiler, which on the web is a wasm build (`web-compiler.ts`). An isolated page
+// runs two servers, each in a worker of its own with a copy of this module. The semantic server
+// starts the compiler, at the first shader. The syntax server does not: a second compiler would
+// double the memory for the few requests that reach it. A page that is not isolated has the syntax
+// server alone, so there that one starts it.
 
 import type ts from 'typescript';
+import type { CompilerStart } from './decorate.js';
 import { createPlugin } from './plugin.js';
+import { NO_COMPILER, wasmCompiler } from './web-compiler.js';
+
+/** The wasm build that the package has beside this file (`scripts/package-extension.mjs`). */
+const compiler = wasmCompiler(new URL('./tsc.wasm.gz', import.meta.url));
 
 /**
  * The plugin factory the web tsserver calls.
@@ -23,5 +34,10 @@ import { createPlugin } from './plugin.js';
  * @returns the plugin object, reading files through `serverHost`.
  */
 export default function init(modules: { readonly typescript: typeof ts }): ts.server.PluginModule {
-  return createPlugin(modules, { readFrom: 'serverHost' });
+  const compilerFor = ({ project }: ts.server.PluginCreateInfo): CompilerStart => {
+    const semantic =
+      project.projectService.serverMode === modules.typescript.LanguageServiceMode.Semantic;
+    return semantic || !globalThis.crossOriginIsolated ? compiler : NO_COMPILER;
+  };
+  return createPlugin(modules, { readFrom: 'serverHost', compiler: compilerFor });
 }

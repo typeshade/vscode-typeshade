@@ -18,7 +18,7 @@
   ],
   "engines": {
     "node": ">=20",
-    "vscode": "^1.90.0"
+    "vscode": "^1.94.0"
   },
   "main": "./dist/extension.js",
   "browser": "./dist/web/extension.js",
