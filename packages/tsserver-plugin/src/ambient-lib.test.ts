@@ -74,6 +74,23 @@ describe('references of an ambient name with the declaration included (compiler 
     ]);
   });
 
+  it('adds no class to the references of `this`', () => {
+    const source = `"use typeshade"
+class Ray {
+  reach: f32 = 1.
+  at(t: f32): f32 { return this.reach * t }
+}
+`;
+    const service = createPlugin({ typescript }, { ambientLibUri: WINDOWS_LIB }).create(
+      testCreateInfo(testProject({ [FILE]: source })).info,
+    );
+    const at = source.indexOf('this');
+    const found = service.getReferencesAtPosition(FILE, at) ?? [];
+    expect(found.map((entry) => nameAt(source, entry.textSpan))).toEqual(['this']);
+    const grouped = (service.findReferences(FILE, at) ?? []).flatMap((group) => group.references);
+    expect(grouped.map((entry) => nameAt(source, entry.textSpan))).toEqual(['this']);
+  });
+
   it('is the same call getReferencesAtPosition answers, entry for entry', () => {
     const service = serviceFor(WINDOWS_LIB);
     const at = SOURCE.indexOf('f32');

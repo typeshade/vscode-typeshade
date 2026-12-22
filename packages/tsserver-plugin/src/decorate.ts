@@ -394,7 +394,7 @@ export function decorate(
     const declarations = shade.getDefinition(fileName, at);
     return toReferencedSymbols(
       ctx,
-      withDeclarations(references, declarations),
+      withDeclarations(references, declarations, options.ambientLibUri),
       declarations,
       identifierAt(fileName, position).name,
     );
@@ -406,7 +406,11 @@ export function decorate(
     const references = shade.getReferences(fileName, at, { includeDeclaration: true });
     if (references.length === 0) return undefined;
     const declarations = shade.getDefinition(fileName, at);
-    return toReferenceEntries(ctx, withDeclarations(references, declarations), declarations);
+    return toReferenceEntries(
+      ctx,
+      withDeclarations(references, declarations, options.ambientLibUri),
+      declarations,
+    );
   });
 
   override('getRenameInfo', (fileName, position, preferences) => {

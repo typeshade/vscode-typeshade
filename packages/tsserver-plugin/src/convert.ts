@@ -387,21 +387,28 @@ export function toReferenceEntries(
 }
 
 /**
- * `references` with every declaration in it.
+ * `references` with every declaration of the ambient library in it.
  *
  * A name that is a type and a function has two declarations (`f32`). The service answers a
  * definition at a type position with the type's, and lists the function's among the references, so
- * the declaration the user is sent to can be missing from the list that is headed by it.
+ * the declaration the user is sent to can be missing from the list that is headed by it. A
+ * declaration in a file of the project is not added: the service lists those itself, and the
+ * definition of `this` is the class, which is no reference to `this`.
  *
  * @param references - the service's references, the declaration asked for.
  * @param declarations - the service's definition of the same name.
- * @returns the references, then each declaration that was not among them.
+ * @param ambientLibUri - the file of the ambient library, when the host has one.
+ * @returns the references, then each declaration of that file that was not among them.
  */
 export function withDeclarations(
   references: readonly TypeshadeLocation[],
   declarations: readonly TypeshadeLocation[],
+  ambientLibUri: string | undefined,
 ): readonly TypeshadeLocation[] {
-  return [...references, ...declarations.filter((d) => !isDeclaration(d, references))];
+  return [
+    ...references,
+    ...declarations.filter((d) => d.uri === ambientLibUri && !isDeclaration(d, references)),
+  ];
 }
 
 /** Whether `location` is one of the declarations, by uri and start position.

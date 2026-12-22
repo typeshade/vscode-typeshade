@@ -200,7 +200,7 @@ rock.write(await fetchBlocks(`rock.${family}.3`), { mipLevel: 3 })
 Each refusal is a `TypeError` before the tier runs. `docs/use-typeshade-surface.md` §69 in
 `typeshade/typeshade` has every refusal and its words.
 
-`fp64Flavor` is `'float'` (the default) or `'integer'` on `createDevice(options)` and `configure(options)`.
+`fp64Flavor` is `'auto'` (the default), `'float'` or `'integer'` on `createDevice(options)` and `configure(options)`.
 `recommendFp64Flavor({ adapterInfo: adapter.info, userAgent })` recommends integer emulation on
 Apple GPUs and float emulation elsewhere. Pass its result as `fp64Flavor`; `device.fp64Flavor`
 reports the owner's choice, which entry specializations retain.
@@ -540,7 +540,7 @@ await frame.submit() // the console lines print here
 ```
 
 - **The device** is the host's, `createDevice({ device })`, which is never destroyed, or one it
-  requests with the features and limits `programs` need. `device.native` is the `GPUDevice` or the
+  requests with the features and limits `programs` need. `device.native` is the `GPUDevice`, `null` on the CPU tier, or the
   `WebGL2RenderingContext`, and `await device.dispose()` ends it.
 - **A program** is `device.load(manifest)`, refused for another schema or a feature the device lacks.
   `program.compute(entry)` and `program.render(state)` resolve to cached pipelines laid out from
@@ -601,7 +601,8 @@ await frame.submit() // the console lines print here
 - **The tier.** `device.tier` is `'webgpu'`, `'webgl2'` or `'cpu'`. The device runs on the tier of
   the device it is given, and `createDevice({ prefer })` orders the tiers when it makes one. The
   default order is `['webgpu', 'webgl2', 'cpu']`; a list of one tier makes it required.
-  `configure({ runtime })` takes no WebGL2 context.
+  `configure({ runtime })` takes no WebGL2 context. The options `console`, `consoleBytes` and
+  `emit` throw on the WebGL2 tier, so name a tier that records with them: `prefer: ['webgpu']`.
 
 ## compile() and reflect()
 
