@@ -37,6 +37,10 @@
 //
 // vsce reads the plugin as a production dependency through `npm list`, which is what makes it
 // pack that one directory of node_modules and nothing else.
+//
+// `--local` stamps the version with the time (`scripts/package-options.mjs`), for a package that is
+// built from a checkout and installed over an earlier one while VS Code is open. A release never
+// takes it: `publish-extension.yml` holds the version to the tag.
 
 import { execFileSync } from 'node:child_process';
 import {
@@ -50,6 +54,7 @@ import {
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { localVersion, packCommand, readLocal } from './package-options.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'packages/vscode-typeshade');
@@ -57,7 +62,9 @@ const stage = join(root, 'out/extension');
 /** Pinned, so the tool that packs a release is the one this script was checked with. */
 const VSCE = '@vscode/vsce@4.0.0';
 
+const local = readLocal(process.argv.slice(2));
 const manifest = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'));
+const version = local ? localVersion(manifest.version, new Date()) : manifest.version;
 const plugin = JSON.parse(
   readFileSync(join(root, 'packages/tsserver-plugin/package.json'), 'utf8'),
 );
@@ -97,7 +104,7 @@ writeFileSync(
 for (const file of ['README.md', 'CHANGELOG.md']) copyFileSync(join(pkg, file), join(stage, file));
 for (const file of ['LICENSE', 'NOTICE']) copyFileSync(join(root, file), join(stage, file));
 
-const shipped = { ...manifest };
+const shipped = { ...manifest, version };
 for (const key of ['scripts', 'devDependencies', 'private']) delete shipped[key];
 shipped.dependencies = { [plugin.name]: plugin.version };
 writeFileSync(join(stage, 'package.json'), `${JSON.stringify(shipped, null, 2)}\n`);
@@ -130,6 +137,6 @@ console.log(
   `web entry points: ${webExtension} and ${plugin.name}/${webPlugin.replace(/^\.\//, '')}`,
 );
 
-const out = join(root, 'out', `${manifest.name}-${manifest.version}.vsix`);
-execFileSync('npx', ['-y', VSCE, 'package', '--out', out], { cwd: stage, stdio: 'inherit' });
-console.log(`packaged ${out}`);
+const file = `${manifest.name}-${version}.vsix`;
+execFileSync(...packCommand(VSCE, file, stage, process.platform));
+console.log(`packaged ${join(root, 'out', file)}`);
