@@ -101,3 +101,40 @@ export function testCreateInfo(
   } as unknown as ts.server.PluginCreateInfo;
   return { info, logged };
 }
+
+/** The functions, the constants and the members of `Math` that an ambient library declares, read by
+ *  the classic TypeScript's parser. The MCP server reads them without one (`readDeclarations`), and
+ *  its test compares the two. The parser is here because `typescript` is the classic one in this
+ *  package.
+ *
+ *  @param dts - the library's text.
+ *  @returns each declaration on one line, by name.
+ */
+export function parseDeclarations(dts: string): {
+  functions: Map<string, string[]>;
+  constants: Map<string, string[]>;
+  math: Map<string, string[]>;
+} {
+  const functions = new Map<string, string[]>();
+  const constants = new Map<string, string[]>();
+  const math = new Map<string, string[]>();
+  const file = ts.createSourceFile('shade.d.ts', dts, ts.ScriptTarget.Latest, true);
+  const add = (map: Map<string, string[]>, name: ts.Node, node: ts.Node, before = ''): void => {
+    const text = before + node.getText(file);
+    const oneLine = text.replace(/\s+/g, ' ').replace(/\( /g, '(').replace(/,? \)/g, ')');
+    map.set(name.getText(file), [...(map.get(name.getText(file)) ?? []), oneLine]);
+  };
+  for (const statement of file.statements) {
+    if (ts.isFunctionDeclaration(statement) && statement.name) {
+      add(functions, statement.name, statement);
+    } else if (ts.isVariableStatement(statement)) {
+      for (const d of statement.declarationList.declarations) {
+        add(constants, d.name, d, 'declare const ');
+      }
+    } else if (ts.isInterfaceDeclaration(statement) && statement.name.text === 'MathObject') {
+      for (const member of statement.members)
+        if (member.name) add(math, member.name, member, 'Math.');
+    }
+  }
+  return { functions, constants, math };
+}
