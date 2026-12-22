@@ -154,7 +154,8 @@ export function decorate(
     {
       absent: compiler && (() => compiler.stopped()),
       lost: (request, error) => {
-        log(`[typeshade] the compiler was lost during ${request}: ${error.message}`);
+        const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
+        log(`[typeshade] the compiler failed during ${request}: ${reason}`);
       },
     },
   );

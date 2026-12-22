@@ -76,7 +76,10 @@ function drive(options: {
   mode: 'semantic' | 'partial';
   stripGlobals: boolean;
   nodeLikeShim?: boolean;
-  isolated?: boolean;
+  /** Send the plugin the extension's configuration, as a server that is the only one gets it. */
+  alone?: boolean;
+  /** How many downloads of the wasm build fail first. */
+  failures?: number;
   /** The wasm build the bundle's `fetch` gets; `null` is a server that has none. */
   wasm?: string | null;
   cases: readonly Case[];
@@ -211,8 +214,14 @@ describe('the web bundle, loaded with none of node around it', () => {
     expect(codesOf(broken, '/p/a.shade.ts')).toEqual([8004]);
   });
 
-  it('answers in a syntax-only server too (partial semantic, no resolution, no types)', () => {
-    const output = drive({ kind: 'web', mode: 'partial', stripGlobals: true, cases });
+  it('answers in a syntax server that is the only one (partial semantic, no resolution, no types)', () => {
+    const output = drive({
+      kind: 'web',
+      mode: 'partial',
+      stripGlobals: true,
+      alone: true,
+      cases,
+    });
     expect(output.globalsLeft).toEqual([]);
     const [broken, documented] = output.results;
     expect(broken.createThrew).toBeUndefined();
@@ -243,7 +252,7 @@ describe('the web bundle while its compiler starts', () => {
       probes: [{ file: '/p/b.ts', find: 'n: number', delta: 0 }],
     },
   ];
-  const semantic = { kind: 'web', mode: 'semantic', stripGlobals: true, isolated: true } as const;
+  const semantic = { kind: 'web', mode: 'semantic', stripGlobals: true } as const;
 
   it('says nothing about a shader, not TS8081, and answers a plain file at once', () => {
     const output = drive({ ...semantic, cases: shaders });
@@ -262,7 +271,7 @@ describe('the web bundle while its compiler starts', () => {
     expect(codesOf(output.results[0], '/p/b.ts')).toContain(2322);
   });
 
-  it('downloads nothing in the syntax server of an isolated page', () => {
+  it('downloads nothing in a syntax server beside a semantic one', () => {
     const output = drive({ ...semantic, mode: 'partial', cases: shaders });
     expect(output.fetched).toBe(0);
     expect(codesOf(output.results[0], '/p/a.shade.ts')).toEqual([]);
@@ -274,7 +283,13 @@ describe('the web bundle while its compiler starts', () => {
     expect(codesOf(first, '/p/a.shade.ts', 'early')).toEqual([]);
     expect(codesOf(first, '/p/a.shade.ts')).toContain(1206);
     expect(codesOf(first, '/p/a.shade.ts')).not.toContain(8081);
-    expect(output.fetched).toBe(1);
+    expect(output.fetched).toBe(3);
+  });
+
+  it('tries a failed download again', () => {
+    const output = drive({ ...semantic, failures: 1, cases: shaders });
+    expect(codesOf(output.results[0], '/p/a.shade.ts')).toEqual([8004]);
+    expect(output.fetched).toBe(2);
   });
 
   it('takes a wasm build that the server has already unpacked', () => {

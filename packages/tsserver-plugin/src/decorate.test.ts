@@ -9,7 +9,7 @@ import { testCreateInfo, testProject } from './testing.js';
 // compiler. `build-web.test.ts` runs the real start.
 vi.mock('./web-compiler.js', () => {
   const running = { state: () => 'ready', start: () => undefined, stopped: () => undefined };
-  return { wasmCompiler: () => running, NO_COMPILER: running };
+  return { wasmCompiler: () => running };
 });
 
 const MANIFEST = '{ "name": "shade-lib", "exports": { "typeshade": "./lib.shade.ts" } }';
@@ -106,6 +106,9 @@ describe('the web entry', () => {
   it('reads through serverHost', async () => {
     const web = await import('./web.js');
     const { wired, hostRead, serverRead } = setup();
+    Object.assign(wired.project.projectService, {
+      serverMode: typescript.LanguageServiceMode.Semantic,
+    });
     web.default({ typescript }).create(wired).getSemanticDiagnostics('/p/main.shade.ts');
     expect(readsOf(serverRead)).toContain(PACKAGE_JSON);
     expect(readsOf(hostRead)).not.toContain(PACKAGE_JSON);

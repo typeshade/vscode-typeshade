@@ -43,9 +43,32 @@ describe('a request the compiler is lost during', () => {
     expect(lost.mock.calls[0]).toEqual(['diagnostics', expect.any(Error)]);
   });
 
-  it('still throws any other error, which is a mistake and not a loss', () => {
-    const shade = withoutCompiler(throwing(new TypeError('x is undefined')), { lost: vi.fn() });
-    expect(() => shade.getHover(FILE, AT)).toThrow(TypeError);
+  it('gets one from any other failure too, such as a program the system does not start', () => {
+    const lost = vi.fn();
+    const blocked = new Error('spawnSync tsc.exe UNKNOWN');
+    const shade = withoutCompiler(throwing(blocked), { lost });
+    expect(shade.getDiagnostics(FILE)).toEqual([]);
+    expect(lost).toHaveBeenCalledWith('diagnostics', blocked);
+  });
+
+  it('is not asked again for a while when the failure itself took seconds', () => {
+    vi.useFakeTimers();
+    try {
+      const wait = vi.fn(() => {
+        vi.advanceTimersByTime(5_000);
+        throw new Error('timed out connecting to named pipe');
+      });
+      const lost = vi.fn();
+      const shade = withoutCompiler({ ...throwing(processLost()), getHover: wait }, { lost });
+      shade.getHover(FILE, AT);
+      expect(shade.getHover(FILE, AT)).toBeUndefined();
+      expect(wait).toHaveBeenCalledTimes(1);
+      vi.advanceTimersByTime(30_000);
+      shade.getHover(FILE, AT);
+      expect(wait).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

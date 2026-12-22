@@ -14,12 +14,27 @@ const RESTARTS = 3;
 
 const GZIP = [0x1f, 0x8b];
 
+/** How long to wait before each new try of a download that failed. */
+const RETRY_MS = [1_000, 5_000];
+
+/** The bytes at `url`. A network that fails for a moment does not cost the window its compiler. */
+async function download(url: URL): Promise<ArrayBuffer> {
+  for (let tries = 0; ; tries++) {
+    try {
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`the server answered ${response.status} for ${url.href}`);
+      return await response.arrayBuffer();
+    } catch (error) {
+      if (tries === RETRY_MS.length) throw error;
+      await new Promise((done) => setTimeout(done, RETRY_MS[tries]));
+    }
+  }
+}
+
 /** The wasm build at `url` as a response the compiler takes. A server that saw `.gz` and named the
  *  encoding has already made the browser unpack it, so the first bytes decide, not the name. */
 async function wasmBuild(url: URL): Promise<Response> {
-  const response = await fetch(url);
-  if (!response.ok) throw new Error(`the server answered ${response.status} for ${url.href}`);
-  const bytes = await response.arrayBuffer();
+  const bytes = await download(url);
   const head = new Uint8Array(bytes, 0, Math.min(GZIP.length, bytes.byteLength));
   const packed = GZIP.every((byte, at) => head[at] === byte);
   const stream = new Response(bytes).body;
@@ -71,10 +86,3 @@ export function wasmCompiler(url: URL): CompilerStart {
     },
   };
 }
-
-/** The start for a server that must not load a compiler: it stays without one. */
-export const NO_COMPILER: CompilerStart = {
-  state: () => 'absent',
-  start: () => undefined,
-  stopped: () => undefined,
-};

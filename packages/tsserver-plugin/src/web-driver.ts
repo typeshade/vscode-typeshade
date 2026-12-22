@@ -19,8 +19,8 @@
 // definition. The output is one JSON line.
 //
 // The web bundle fetches the compiler's wasm build and starts it (`web-compiler.ts`). `wasm` is the
-// file that the driver's own `fetch` answers with, and `isolated` is what the bundle reads as
-// `crossOriginIsolated`. The bundle answers the first round of questions before the compiler runs;
+// file that the driver's own `fetch` answers with, `failures` is how many downloads fail first, and
+// `alone` sends the plugin the extension's configuration, which only a lone syntax server gets. The bundle answers the first round of questions before the compiler runs;
 // `early` keeps those diagnostics. The driver then waits, as an editor does, until the plugin asks
 // for a refresh, and asks again. `fetched` counts the downloads.
 
@@ -34,10 +34,10 @@ const config = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 let fetched = 0;
 globalThis.fetch = async () => {
   fetched++;
+  if (fetched <= (config.failures ?? 0)) throw new TypeError('Failed to fetch');
   if (config.wasm === undefined) return new Response('', { status: 404 });
   return new Response(readFileSync(config.wasm));
 };
-globalThis.crossOriginIsolated = config.isolated === true;
 const ts = createRequire(config.tsFrom)('typescript');
 const NodeBuffer = Buffer;
 const desktop = config.kind === 'desktop' ? createRequire(config.bundle)(config.bundle) : undefined;
@@ -121,7 +121,9 @@ async function run(c) {
   };
   let refreshed;
   const refresh = new Promise((done) => (refreshed = done));
-  const decorated = attempt(() => factory({ typescript: ts }).create(info));
+  const plugin = attempt(() => factory({ typescript: ts }));
+  const decorated = attempt(() => plugin.create(info));
+  if (config.alone) plugin.onConfigurationChanged({ web: true });
   const result = { name: c.name, early: {}, diagnostics: {}, hover: [], definition: [] };
   if (decorated.threw) return { ...result, createThrew: decorated.threw };
   const diagnosticsOf = (f) =>

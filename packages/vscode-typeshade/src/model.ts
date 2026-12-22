@@ -11,6 +11,7 @@
 // documents. What the duplication costs is measured in §4: 15.5 MB retained for the one-document
 // case, almost all of it the service's fixed cost rather than per document.
 
+import { withoutCompiler } from '../../tsserver-plugin/src/compiler-loss.js';
 import { withProgramNames } from '../../tsserver-plugin/src/program-names.js';
 import {
   compileTsSource,
@@ -133,7 +134,9 @@ export class PreviewModel {
     // An untitled editor's uri, `untitled:Untitled-1`, has no TypeScript extension, and the
     // service's TypeScript program leaves such a root out, so every tab answered nothing for it.
     // The plugin's wrapper holds the file under an alias and answers in the editor's names.
-    this.service = withProgramNames(createTypeshadeLanguageService(host));
+    this.service = withoutCompiler(withProgramNames(createTypeshadeLanguageService(host)), {
+      lost: reportFailure,
+    });
     this.readDocument = host?.readDocument ?? (() => undefined);
   }
 
@@ -254,15 +257,22 @@ export class PreviewModel {
       return cached.module;
     }
     const reads = new Map<string, string | undefined>();
-    const result = compileTsSource(document.text, {
-      emit: false,
-      fileName: uri,
-      readDocument: (file) => {
-        const text = this.importedText(file);
-        reads.set(file, text);
-        return text;
-      },
-    });
+    let result: ReturnType<typeof compileTsSource>;
+    try {
+      result = compileTsSource(document.text, {
+        emit: false,
+        fileName: uri,
+        readDocument: (file) => {
+          const text = this.importedText(file);
+          reads.set(file, text);
+          return text;
+        },
+      });
+    } catch (error) {
+      // Not cached: the next request may find a compiler that runs.
+      reportFailure('a module', error);
+      return undefined;
+    }
     const failed = result.diagnostics.some((d) => d.category === 'error');
     // The module `compile()` builds, field for field: without the overrides a reflection listed
     // none and a run could not read one, without the module's `var`s a run could not read or
@@ -289,6 +299,12 @@ export class PreviewModel {
   private importedText(uri: string): string | undefined {
     return this.held.get(uri)?.text ?? this.readDocument(uri);
   }
+}
+
+/** Writes a failure of the compiler to the extension host's log. The compiler starts a program
+ *  outside the extension, and a system can refuse to run it; the extension's other parts go on. */
+function reportFailure(request: string, error: unknown): void {
+  console.error(`TypeShade: the compiler failed during ${request}`, error);
 }
 
 /** The key one document's one tab is remembered under. A newline cannot appear in either half. */

@@ -478,10 +478,11 @@ How it is wired:
   from there (`scripts/build.mjs`). The build fails when a new TypeScript no longer has the
   expression. So a package carries `node_modules/typescript` with the manifest and the licenses, and
   the native package beside it.
-- **When the program is lost.** The service starts a new child and asks again, once. When that one is
-  lost too it throws, and the plugin answers that request with nothing and writes a line to the
-  tsserver log (`packages/tsserver-plugin/src/compiler-loss.ts`). The next request starts a new
-  child.
+- **When the program fails.** The service starts a new child and asks again, once. When that one is
+  lost too, or the system refuses to run the program, it throws. The plugin then answers that request
+  with nothing and writes a line to the tsserver log, so plain TypeScript in the same server goes on
+  (`packages/tsserver-plugin/src/compiler-loss.ts`). After a failure that took seconds it does not
+  ask for 30 s. The extension's preview uses the same wrapper and logs to the extension host.
 - **Node 20.16** is what TypeScript's client needs (`process.getBuiltinModule`), so `engines.vscode`
   is `^1.94.0`, the first VS Code that has it.
 - Both desktop bundles are esbuild with `platform: 'node'`, `format: 'cjs'`, `target: 'node20'`, and
@@ -812,17 +813,22 @@ the compiler's `initCompiler()`. The first bytes decide whether it is still pack
 declares the encoding, which makes the browser unpack it, works too.
 
 - _When it starts._ At the first request about a shader. A window with no shader downloads nothing.
-- _Where it starts._ In the semantic server. An isolated page also runs a syntax server, in a worker
-  of its own, and a second compiler there would double the memory. A page that is not isolated has
-  the syntax server alone, and there that one starts the compiler, so hover still answers.
+- _Where it starts._ In the semantic server. A syntax server beside it, in a worker of its own, does
+  not start a second one. A syntax server that is the only server does, so hover still answers: on a
+  page that is not isolated, or with `typescript.tsserver.useSyntaxServer: "always"` or
+  `typescript.tsserver.web.projectWideIntellisense.enabled: false`. It learns that it is alone from
+  the extension's `configurePlugin` call, which VS Code gives to the semantic server when there is
+  one.
 - _While it starts._ A shader has no TypeShade answers and no false ones: the plugin returns nothing,
   and never the compiler's TS8081, which tells the author of a web page to call `initCompiler()`.
   When the compiler runs, the plugin asks the editor to check again (`Project.refreshDiagnostics`).
-- _When it does not start._ The plugin writes the reason to the tsserver log and leaves shaders to
+- _When it does not start._ A failed download is tried twice more. Then the plugin writes the reason to the tsserver log and leaves shaders to
   TypeScript, as if it had not loaded. A compiler that stops later is started again, three times at
   most.
 - _The outline._ VS Code always asks the syntax server for it, so on an isolated page it is
-  TypeScript's own outline of the file.
+  TypeScript's own outline of the file. A second compiler there would keep the compiler's outline,
+  which appeared at the first edit before. Measured on 2026-12-22: about 105 MB more in the page and
+  a second start of 1.1 to 1.3 s (#79).
 
 The bundle also carries the JavaScript of TypeScript 7.1 and receives the server's TypeScript in
 `modules.typescript` (6.0.3 in VS Code 1.139.1). The server's instance reads every tsserver node.

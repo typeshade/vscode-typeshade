@@ -5,9 +5,10 @@
 // synchronous, so a request in that moment needs an answer that says nothing instead of one that is
 // wrong.
 //
-//   the child process is lost   the service starts a new one and asks again, once. When that one is
-//                               lost too it throws, and a throw out of a diagnostics request ends
-//                               the check of every file behind it.
+//   the child process fails     the service starts a new one and asks again, once. When that one is
+//                               lost too, or the system refuses to start it, the service throws, and
+//                               a throw out of a diagnostics request ends the check of every file
+//                               behind it, plain TypeScript included.
 //   the wasm build starts       the service answers with nothing, and with TS8081, which tells the
 //                               author of a web page to call `initCompiler()`. In an editor that
 //                               is the plugin's to do.
@@ -21,7 +22,7 @@ import type {
 const NOWHERE: TypeshadePosition = { line: 0, character: 0 };
 
 /** Whether a diagnostic is the TS8081 that names the call this plugin makes itself. The other forms
- *  of TS8081 are about the shader (it nests too deeply), and those are shown. */
+ *  of TS8081 say what happened to the compiler on this source, and those are shown. */
 function asksForStart({ code, message }: TypeshadeDiagnostic): boolean {
   return code === 'TS8081' && message.includes('initCompiler()');
 }
@@ -31,27 +32,36 @@ export interface CompilerLoss {
   /** The compiler has not started, or it stopped for good. Without this member, which the desktop
    *  does not have because nothing there can start it, the author sees the TS8081. */
   absent?(): void;
-  /** The compiler was lost during `request`, whose answer is empty. */
-  lost(request: string, error: Error): void;
+  /** The compiler threw during `request`, whose answer is empty. */
+  lost(request: string, error: unknown): void;
 }
+
+/** A failure that took this long waited for a program that does not start: on Windows TypeScript
+ *  polls its pipe for five seconds. */
+const SLOW_MS = 1_000;
+/** How long the program is then left alone, so that not every request waits as long. */
+const PAUSE_MS = 30_000;
 
 /**
  * Wraps a TypeShade service so that a request the compiler cannot answer gets an empty answer.
  *
  * @param shade - the service to wrap.
  * @param loss - is told each time that happens.
- * @returns the same service. An error that is not the loss of the compiler still goes through.
+ * @returns the same service, which does not throw.
  */
 export function withoutCompiler(
   shade: TypeshadeLanguageService,
   loss: CompilerLoss,
 ): TypeshadeLanguageService {
+  let pausedUntil = 0;
   const ask = <T>(request: string, absent: T, use: () => T): T => {
+    const began = Date.now();
+    if (began < pausedUntil) return absent;
     try {
       return use();
     } catch (error) {
-      // The compiler's own class is not exported; its name is what it documents.
-      if (!(error instanceof Error) || error.name !== 'TypeScriptProcessLost') throw error;
+      const now = Date.now();
+      if (now - began > SLOW_MS) pausedUntil = now + PAUSE_MS;
       loss.lost(request, error);
       return absent;
     }

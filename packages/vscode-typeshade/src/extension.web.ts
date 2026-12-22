@@ -44,5 +44,24 @@ export function activate(context: vscode.ExtensionContext): TypeshadeWebApi {
   const notice = describeEnvironment({ isolated, version: vscode.version });
   if (notice !== undefined) void vscode.window.showWarningMessage(notice);
 
+  void configurePlugin();
   return { web: { isolated, supported: hostSupportsWebPlugin(vscode.version), notice } };
+}
+
+/**
+ * Sends the plugin a configuration, whose arrival is the message: VS Code gives it to the semantic
+ * server when there is one, so a syntax server that gets it is the only server and starts the
+ * compiler (`packages/tsserver-plugin/src/web.ts`).
+ */
+async function configurePlugin(): Promise<void> {
+  const typescript = vscode.extensions.getExtension<{ getAPI?(version: 0): TypescriptApi }>(
+    'vscode.typescript-language-features',
+  );
+  const exported = await typescript?.activate();
+  exported?.getAPI?.(0)?.configurePlugin('@typeshade/tsserver-plugin', { web: true });
+}
+
+/** What the built-in TypeScript extension exports, as far as this file uses it. */
+interface TypescriptApi {
+  configurePlugin(id: string, configuration: unknown): void;
 }

@@ -164,7 +164,13 @@ function buildProgram(
 ): CanvasProgram | string {
   const composed = composeSource(file.text);
   const label = baseName(file.uri);
-  const result = compile(composed.text, { fileName: file.uri, readDocument });
+  let result: ReturnType<typeof compile>;
+  try {
+    result = compile(composed.text, { fileName: file.uri, readDocument });
+  } catch (error) {
+    // The compiler asks a program outside the extension, which a system can refuse to run.
+    return `${label} cannot be compiled: ${error instanceof Error ? error.message : String(error)}`;
+  }
   const errors = result.diagnostics.filter((d: TsCompilerDiagnostic) => d.category === 'error');
   const first = errors[0];
   if (first !== undefined) {

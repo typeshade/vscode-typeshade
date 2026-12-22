@@ -19,6 +19,10 @@
 //   TYPESHADE_WEB_COI        whether the page is cross-origin isolated, `true` (default) or
 //                            `false`. Without isolation TypeScript's semantic server does not run
 //                            in the browser, and the suite asserts the degraded behaviour instead.
+//   TYPESHADE_WEB_SETTINGS   VS Code settings for the workspace, as JSON. With
+//                            {"typescript.tsserver.useSyntaxServer":"always"} the page runs the
+//                            syntax server alone, isolated or not: hover must pass then, and the
+//                            cases that need the semantic server cannot.
 //   TYPESHADE_WEB_DATA_DIR   where the build is downloaded to and read from. `@vscode/test-web`
 //                            keeps one build per directory and deletes it when another commit
 //                            asks, so the default is one directory per commit,
@@ -90,6 +94,11 @@ const workspace = join(root, 'out/web-fixture');
 rmSync(workspace, { recursive: true, force: true });
 cpSync(join(pkg, 'test-electron/fixture'), workspace, { recursive: true });
 writeFileSync(join(workspace, 'expect.json'), `${JSON.stringify({ coi })}\n`);
+
+if (process.env.TYPESHADE_WEB_SETTINGS) {
+  mkdirSync(join(workspace, '.vscode'), { recursive: true });
+  writeFileSync(join(workspace, '.vscode/settings.json'), process.env.TYPESHADE_WEB_SETTINGS);
+}
 
 console.log(`VS Code for the Web ${commit}, cross-origin isolated: ${coi}`);
 console.log(`extension ${stage}`);

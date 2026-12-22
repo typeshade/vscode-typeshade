@@ -8,7 +8,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const BUNDLE = join(HERE, '..', 'dist', 'web', 'extension.js');
@@ -56,8 +56,17 @@ interface Shown {
 function fakeVscode(version: string) {
   const handlers = new Map<string, () => unknown>();
   const shown: Shown[] = [];
+  /** What the entry sent to a tsserver plugin, through the built-in extension's exported API. */
+  const configured: [string, unknown][] = [];
+  const configurePlugin = (id: string, value: unknown) => configured.push([id, value]);
   const api = {
     version,
+    extensions: {
+      getExtension: (id: string) =>
+        id === 'vscode.typescript-language-features'
+          ? { activate: () => Promise.resolve({ getAPI: () => ({ configurePlugin }) }) }
+          : undefined,
+    },
     commands: {
       registerCommand(id: string, handler: () => unknown) {
         if (handlers.has(id)) throw new Error(`command ${id} registered twice`);
@@ -77,7 +86,7 @@ function fakeVscode(version: string) {
       },
     },
   };
-  return { api, handlers, shown };
+  return { api, handlers, shown, configured };
 }
 
 interface Activated {
@@ -125,6 +134,13 @@ describe('the web extension bundle, activated in a realm with no Node globals', 
   it('has none of process, Buffer, require, module, setImmediate or global to lean on', () => {
     const { globalsLeft } = activateInRealm({ isolated: true, version: '1.139.1' });
     expect(globalsLeft).toBe('');
+  });
+
+  it('sends the plugin its configuration, which tells a lone syntax server that it is alone', async () => {
+    const { configured } = activateInRealm({ isolated: false, version: '1.139.1' });
+    await vi.waitFor(() =>
+      expect(configured).toEqual([['@typeshade/tsserver-plugin', { web: true }]]),
+    );
   });
 
   it("registers every command of the manifest, and only the manifest's", () => {
