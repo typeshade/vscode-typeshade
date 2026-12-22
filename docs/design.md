@@ -366,7 +366,7 @@ and one module, and a mistake located in an imported file is shown on that file.
 has no place in that program, so the editor is not the place to invent one.
 
 Concretely, the plugin's `readDocument` host hook (`TypeshadeLanguageServiceHost.readDocument`,
-`src/language-service/types.ts`) reads the file through tsserver's host, parses its first
+`src/language-service/service/types.ts`) reads the file through tsserver's host, parses its first
 statements for the directive, and returns the text only when the directive is there. What the
 shader file then reports is the compiler's own diagnostic, once: `TS8072` on the import, which
 TypeScript's `TS2307` for the same module merges into (the compiler's Rule 12.4), reading
