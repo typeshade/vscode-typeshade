@@ -23,11 +23,11 @@ name: publish-extension
 # A MANUAL RUN NEVER UPLOADS. `workflow_dispatch` runs `verify`, `pack` and `test`, and leaves the
 # .vsix files as an artifact, so the packaging can be exercised without a tag.
 #
-# A RUN THAT FAILED HALF WAY: re-run the failed `publish` job, and nothing else. A failure can leave
-# some of the ten published, and the second attempt skips those (`--skip-duplicate`) and uploads the
-# rest from the same artifact. The first attempt does not skip: a version that is already there is an
-# error then. NEVER MOVE THE TAG after an upload; bump the version. The packages go to the tag's
-# release before the first upload, and a run whose packages differ from the ones there stops, so one
+# A RUN THAT FAILED HALF WAY: re-run the failed `publish` job, and nothing else. The packages go to
+# the tag's release before the first upload, so a run that finds all ten there may follow one that
+# published some of them: it skips those (`--skip-duplicate`) and uploads the rest from the same
+# artifact. Otherwise a version that is already on a registry is an error. NEVER MOVE THE TAG after an
+# upload; bump the version. A run whose packages differ from the ones on the release stops, so one
 # version cannot hold two builds.
 #
 # THE TOKENS reach each tool through the environment, never as an argument, so neither can land in
@@ -185,22 +185,29 @@ jobs:
           path: vsix
 
       - name: Attach the packages to the release
+        id: attach
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+          if ! said=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" 2>&1); then
+            if [ "$said" != "release not found" ]; then
+              echo "::error::cannot read the release $TAG: $said"
+              exit 1
+            fi
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
               --title "VS Code extension ${TAG#extension-v}" \
               --notes "Published to the Visual Studio Marketplace and Open VSX. What changed is in packages/vscode-typeshade/CHANGELOG.md."
           fi
           mkdir -p attached
+          again=--skip-duplicate
           assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
           for vsix in vsix/*.vsix; do
             name=$(basename "$vsix")
             if ! grep -qxF "$name" <<<"$assets"; then
               gh release upload "$TAG" "$vsix" --repo "$GITHUB_REPOSITORY"
+              again=
               continue
             fi
             gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir attached
@@ -210,11 +217,12 @@ jobs:
               exit 1
             fi
           done
+          echo "again=$again" >> "$GITHUB_OUTPUT"
 
       - name: Publish to the Visual Studio Marketplace
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-          AGAIN: ${{ github.run_attempt > 1 && '--skip-duplicate' || '' }}
+          AGAIN: ${{ steps.attach.outputs.again }}
         run: npx -y @vscode/vsce@4.0.0 publish $AGAIN --packagePath vsix/*.vsix
 
       # Open VSX takes an extension only into a namespace that exists, and the publisher id is
@@ -222,7 +230,7 @@ jobs:
       - name: Publish to Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
-          AGAIN: ${{ github.run_attempt > 1 && '--skip-duplicate' || '' }}
+          AGAIN: ${{ steps.attach.outputs.again }}
         run: |
           set -euo pipefail
           if [ "$(curl -s -o /dev/null -w '%{http_code}' https://open-vsx.org/api/typeshade)" = 404 ]; then
