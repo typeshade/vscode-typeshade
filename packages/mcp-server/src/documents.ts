@@ -14,10 +14,12 @@
 // so this costs nothing at run time.
 
 import { createHash } from 'node:crypto';
-import typescript from 'typescript';
 import { DocumentSync, type SyncHost } from '../../tsserver-plugin/src/documents.js';
-import { textHasDirective } from '../../tsserver-plugin/src/directive.js';
-import { createTypeshadeLanguageService, type TypeshadeLanguageService } from './compiler.js';
+import {
+  createTypeshadeLanguageService,
+  isTypeshadeSource,
+  type TypeshadeLanguageService,
+} from './compiler.js';
 import { toUri, type Workspace } from './workspace.js';
 
 /** A file as one request saw it. */
@@ -68,14 +70,15 @@ export class DiskDocuments {
       },
       getScriptSnapshot: (uri) => {
         const text = this.readOnce(uri);
-        return text === undefined ? undefined : typescript.ScriptSnapshot.fromString(text);
+        if (text === undefined) return undefined;
+        return { getLength: () => text.length, getText: (start, end) => text.slice(start, end) };
       },
       // Only read when `getProjectVersion` is present, which it is not: there is no project, and
       // a document whose file was deleted is closed by the sync itself when its text is gone.
       getScriptFileNames: () => [],
       readFile: (uri) => this.readOnce(uri),
     };
-    sync = new DocumentSync(typescript, host, this.shade);
+    sync = new DocumentSync((_, text) => isTypeshadeSource(text), host, this.shade);
     this.sync = sync;
   }
 
@@ -97,7 +100,7 @@ export class DiskDocuments {
   open(path: string): OpenedFile {
     const uri = toUri(path);
     const text = this.readOnce(uri) ?? '';
-    const isShader = textHasDirective(typescript, uri, text);
+    const isShader = isTypeshadeSource(text);
     this.sync.sync(uri, isShader);
     return { uri, text, isShader };
   }
@@ -114,7 +117,7 @@ export class DiskDocuments {
    */
   withInline<T>(text: string, use: (file: OpenedFile) => T): T {
     const uri = `${toUri(this.workspace.roots[0])}/typeshade-inline-${++this.inlineCount}.shade.ts`;
-    const isShader = textHasDirective(typescript, uri, text);
+    const isShader = isTypeshadeSource(text);
     this.shade.openDocument(uri, text, 1);
     try {
       return use({ uri, text, isShader });

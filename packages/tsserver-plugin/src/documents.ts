@@ -19,14 +19,15 @@
 
 import type ts from 'typescript';
 import type { TypeshadeLanguageService } from './compiler.js';
-import { textHasDirective } from './directive.js';
 
 /** What `DocumentSync` needs from tsserver: script texts, their versions, the project's file
  *  set, and a version that changes whenever that set might have. Narrowed to what is used, so
  *  a test can supply it without standing up a server. */
 export interface SyncHost {
   getScriptVersion(fileName: string): string;
-  getScriptSnapshot(fileName: string): ts.IScriptSnapshot | undefined;
+  getScriptSnapshot(
+    fileName: string,
+  ): Pick<ts.IScriptSnapshot, 'getText' | 'getLength'> | undefined;
   getScriptFileNames(): string[];
   readFile?(fileName: string): string | undefined;
   getProjectVersion?(): string;
@@ -34,6 +35,10 @@ export interface SyncHost {
 
 /**
  * Mirrors tsserver's documents into a `TypeshadeLanguageService`.
+ *
+ * It takes the rule for "is this text a shader" from its owner: the plugin has the server's
+ * TypeScript to parse with, and the MCP server, which feeds this class from the disk, has none and
+ * asks the compiler.
  *
  * One instance per project, owned by the decoration. Every entry point is cheap when nothing
  * changed: the common case is one string comparison per request.
@@ -50,7 +55,7 @@ export class DocumentSync {
   private nextVersion = 1;
 
   constructor(
-    private readonly typescript: typeof ts,
+    private readonly hasDirective: (fileName: string, text: string) => boolean,
     private readonly host: SyncHost,
     private readonly shade: TypeshadeLanguageService,
   ) {}
@@ -102,7 +107,7 @@ export class DocumentSync {
     if (this.open.has(uri)) return this.textOf(uri);
     const text = this.textOf(uri);
     if (text === undefined) return undefined;
-    if (!textHasDirective(this.typescript, uri, text)) return undefined;
+    if (!this.hasDirective(uri, text)) return undefined;
     // Remembered so the next request promotes it to a real document, whose version the service
     // tracks; the copy the host keeps for a `readDocument` file never refreshes.
     this.served.add(uri);
