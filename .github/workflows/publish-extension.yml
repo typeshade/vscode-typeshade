@@ -10,14 +10,25 @@ name: publish-extension
 # version twice, so one bad upload burns the number. `verify` CALLS ci.yml (`workflow_call`), the
 # electron job and the web job included, so the checks a release runs are the CI jobs themselves.
 #
-# WHAT IS TESTED IS WHAT IS PUBLISHED. `pack` builds the .vsix with scripts/package-extension.mjs
-# and runs the electron suite against the directory it was packed from, which is what the .vsix
-# unpacks to: the plugin loads from the package's own node_modules, as it will for a user, and
-# not from this workspace's symlink. `publish` uploads those exact bytes to both registries and
-# installs nothing but the two publishing tools.
+# ONE PACKAGE FOR EACH PLATFORM, TEN IN ALL (`scripts/package-options.mjs`), under one version. One
+# job packs them, on Linux, so every package holds the same build.
 #
-# A MANUAL RUN NEVER UPLOADS. `workflow_dispatch` runs `verify` and `pack`, and leaves the .vsix
-# as an artifact, so the packaging can be exercised without a tag.
+# WHAT IS TESTED IS WHAT IS PUBLISHED. `test` unpacks each .vsix that a GitHub runner can run, on
+# that runner, and runs the electron suite against it: the plugin loads from the package's own
+# node_modules, as it will for a user, and not from this workspace's symlink. The web package runs
+# in the web suite. No runner runs linux-armhf, alpine-x64 or alpine-arm64, so those three are
+# packed and not tested. `publish` uploads those exact bytes to both registries and installs nothing
+# but the two publishing tools.
+#
+# A MANUAL RUN NEVER UPLOADS. `workflow_dispatch` runs `verify`, `pack` and `test`, and leaves the
+# .vsix files as an artifact, so the packaging can be exercised without a tag.
+#
+# A RUN THAT FAILED HALF WAY: re-run the failed `publish` job, and nothing else. The packages go to
+# the tag's release before the first upload, so a run that finds all ten there may follow one that
+# published some of them: it skips those (`--skip-duplicate`) and uploads the rest from the same
+# artifact. Otherwise a version that is already on a registry is an error. NEVER MOVE THE TAG after an
+# upload; bump the version. A run whose packages differ from the ones on the release stops, so one
+# version cannot hold two builds.
 #
 # THE TOKENS reach each tool through the environment, never as an argument, so neither can land in
 # a log line: VSCE_PAT (Azure DevOps, Marketplace Manage) and OVSX_PAT (open-vsx.org). The
@@ -32,8 +43,8 @@ permissions:
   contents: read
 
 env:
-  # `npm ci` would otherwise download a Chromium for `@vscode/test-web`, which no step here uses
-  # (the browser is fetched by the `web` job of ci.yml alone).
+  # `npm ci` would otherwise download a Chromium for `@vscode/test-web`, which no step here needs
+  # from it (the `web` job of ci.yml and the `web` cell of `test` fetch the browser).
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
 concurrency:
@@ -45,7 +56,7 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   pack:
-    name: pack, and test the packaged extension in a real VS Code
+    name: pack the ten packages
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -88,22 +99,18 @@ jobs:
           fi
 
       - run: npm run build
-      - run: node scripts/package-extension.mjs
+      - run: node scripts/package-extension.mjs --target all
 
-      - name: The packaged extension must pass the electron suite
-        env:
-          TYPESHADE_EXTENSION_PATH: out/extension
-        run: xvfb-run -a node packages/vscode-typeshade/dist/test-electron/main.js
-
-      - name: Record what is in the package
+      - name: Record what is in the packages
         run: |
           set -euo pipefail
+          test "$(ls out/*.vsix | wc -l)" = 10
           {
-            echo '### Package'
+            echo '### Packages'
             echo
             echo '```'
             ls -l out/*.vsix
-            unzip -l out/*.vsix
+            for vsix in out/*.vsix; do unzip -l "$vsix"; done
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -114,14 +121,58 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-  publish:
-    name: publish the tested package
+  test:
+    name: test the package for ${{ matrix.target }}
     needs: pack
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, os: ubuntu-latest }
+          - { target: linux-arm64, os: ubuntu-24.04-arm }
+          - { target: win32-x64, os: windows-latest }
+          - { target: win32-arm64, os: windows-11-arm }
+          - { target: darwin-x64, os: macos-15-intel }
+          - { target: darwin-arm64, os: macos-latest }
+          - { target: web, os: ubuntu-latest }
+    env:
+      TYPESHADE_EXTENSION_PATH: unpacked/extension
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # For the suites alone: the extension under test is the one in the .vsix.
+      - run: npm run build
+      - uses: actions/download-artifact@v4
+        with:
+          name: vsix
+          path: vsix
+      - run: unzip -q vsix/vscode-typeshade-${{ matrix.target }}-*.vsix -d unpacked
+        shell: bash
+      - if: runner.os == 'Linux' && matrix.target != 'web'
+        run: xvfb-run -a node packages/vscode-typeshade/dist/test-electron/main.js
+      - if: runner.os != 'Linux'
+        run: node packages/vscode-typeshade/dist/test-electron/main.js
+      - if: matrix.target == 'web'
+        run: |
+          npx playwright install --with-deps chromium
+          node scripts/test-web.mjs
+
+  publish:
+    name: publish the tested packages
+    needs: test
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      # To attach the published .vsix to the tag's release, so a publish can be reproduced from
+      # To attach the published .vsix files to the tag's release, so a publish can be reproduced from
       # the exact bytes that went out.
       contents: write
     steps:
@@ -133,33 +184,56 @@ jobs:
           name: vsix
           path: vsix
 
+      - name: Attach the packages to the release
+        id: attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! said=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" 2>&1); then
+            if [ "$said" != "release not found" ]; then
+              echo "::error::cannot read the release $TAG: $said"
+              exit 1
+            fi
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --title "VS Code extension ${TAG#extension-v}" \
+              --notes "Published to the Visual Studio Marketplace and Open VSX. What changed is in packages/vscode-typeshade/CHANGELOG.md."
+          fi
+          mkdir -p attached
+          again=--skip-duplicate
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for vsix in vsix/*.vsix; do
+            name=$(basename "$vsix")
+            if ! grep -qxF "$name" <<<"$assets"; then
+              gh release upload "$TAG" "$vsix" --repo "$GITHUB_REPOSITORY"
+              again=
+              continue
+            fi
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir attached
+            if ! cmp "$vsix" "attached/$name"; then
+              echo "::error::the release $TAG already has another $name. Nothing was uploaded by" \
+                   "this run; bump the version and push its tag. See docs/design.md §7."
+              exit 1
+            fi
+          done
+          echo "again=$again" >> "$GITHUB_OUTPUT"
+
       - name: Publish to the Visual Studio Marketplace
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx -y @vscode/vsce@4.0.0 publish --packagePath vsix/*.vsix
+          AGAIN: ${{ steps.attach.outputs.again }}
+        run: npx -y @vscode/vsce@4.0.0 publish $AGAIN --packagePath vsix/*.vsix
 
       # Open VSX takes an extension only into a namespace that exists, and the publisher id is
       # the namespace. The first release creates it with the same token; a later one finds it.
       - name: Publish to Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          AGAIN: ${{ steps.attach.outputs.again }}
         run: |
           set -euo pipefail
           if [ "$(curl -s -o /dev/null -w '%{http_code}' https://open-vsx.org/api/typeshade)" = 404 ]; then
             npx -y ovsx@1.2.0 create-namespace typeshade
           fi
-          npx -y ovsx@1.2.0 publish vsix/*.vsix
-
-      - name: Attach the package to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -euo pipefail
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" vsix/*.vsix --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$TAG" vsix/*.vsix --repo "$GITHUB_REPOSITORY" \
-              --title "VS Code extension ${TAG#extension-v}" \
-              --notes "Published to the Visual Studio Marketplace and Open VSX. What changed is in packages/vscode-typeshade/CHANGELOG.md."
-          fi
+          npx -y ovsx@1.2.0 publish $AGAIN --packagePath vsix/*.vsix

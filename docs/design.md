@@ -788,12 +788,12 @@ was not done. The stub is CommonJS, because the web extension host runs the file
 realm with none of `process`, `Buffer`, `require` or `module`). `eslint.config.mjs` refuses a
 Node import in the three web files, because `tsc` here has Node's types and would not.
 
-**The plugin package.** The staged plugin package has `main: ./index.js` for the desktop and
-`browser: ./index.web.js` for the web, and the web host reads only `browser` (the probe's
-`esm-nobrowser` variant did not load). `vsce` checks that the extension's `browser` file exists
-and never opens the plugin's `package.json`, so `scripts/package-extension.mjs` does, before it
-calls `vsce`: a `main` or `browser` in either manifest that is not a `./` path to a non-empty
-file in the stage throws, and no `.vsix` is written.
+**The plugin package.** The staged plugin package has `main: ./index.js` in a desktop package and
+`browser: ./index.web.js` in the web package (§7), and the web host reads only `browser` (the
+probe's `esm-nobrowser` variant did not load). `vsce` checks that the extension's `browser` file
+exists and never opens the plugin's `package.json`, so `scripts/package-extension.mjs` does, before
+it calls `vsce`: a `main` or `browser` that is not a `./` path to a non-empty file in the stage
+throws, and no `.vsix` is written.
 
 **Two TypeScripts in one worker.** The web bundle carries its own `typescript` (5.6.3, the
 compiler's), for the reason §1.3 gives, and receives the server's in `modules.typescript` (6.0.3 in
@@ -1146,7 +1146,8 @@ conclusion from a real observation: `code --version` on a fresh download stalls,
 `runTests` from `@vscode/test-electron` under `xvfb-run` does not. VS Code 1.137.0 starts,
 loads the extension from `extensionDevelopmentPath`, runs the suite and exits, in about 40 s
 after the one-time 327 MB download. `npm run test:electron` is the command, and CI runs it as
-its own job under `xvfb-run` on `ubuntu-latest`.
+its own job under `xvfb-run` on `ubuntu-latest`. The `desktop` job runs the same suite on Windows
+x64 and on macOS arm64, against the package for each (§7).
 
 That job earned its place immediately. The plugin loaded into VS Code's own tsserver, which is
 TypeScript 6.0.3 where this repository pins 5.6.3, threw on the first `navtree` request and
@@ -1197,8 +1198,8 @@ drew), and that the plugin the manifest contributes actually loaded.
   three cells, each one VS Code build named by commit: 1.139.1 isolated
   (`04c0d99f4fb0d8afe6ce4f0c58e31e183ac3e4b1`), 1.110.0 isolated
   (`0870c2a0c7c0564e7631bfed2675573a94ba4455`, the plugin's floor) and 1.139.1 not isolated.
-  Each installs Chromium, packs the `.vsix`, checks in shell that its manifest declares
-  `workspace,web` and the `__web_extension` tag and that it lists both web files, unpacks it and
+  Each installs Chromium, packs the web `.vsix`, checks in shell that its manifest names the target
+  `web`, the kind `web` and the `__web_extension` tag and that it lists both web files, unpacks it and
   runs the suite against that directory, so a file the packaging dropped is missing as it would be
   for a user. The build directory is cached per commit. The two commits are bumped by hand.
 
@@ -1234,10 +1235,10 @@ translation only, which is the same split §5 states for its size.
 gate, and vitest. CI runs it on node 20 and node 22, with the submodule checked out. The
 electron tests are their own job, because they need `xvfb` and a 327 MB download. The web tests
 are a third job, which needs Chromium and a build of VS Code per commit (199 MB unpacked for
-1.139.1, 109 MB for 1.110.0). Neither is a
-required check on `main`, and `publish-extension.yml` calls all of `ci.yml`, so both hold a
+1.139.1, 109 MB for 1.110.0). None is a
+required check on `main`, and `publish-extension.yml` calls all of `ci.yml`, so each holds a
 release (§7). An earlier version of this paragraph said a publish must not wait on the electron
-job; the workflow calls it. A pull request that changes only documents skips both jobs (`change scope` in
+job; the workflow calls it. A pull request that changes only documents skips all three jobs (`change scope` in
 `ci.yml`, and the README's Develop section); a release runs them.
 
 ## 7. Packaging and release
@@ -1259,7 +1260,7 @@ file and copies it, with a minimal `package.json`, into
 `packages/vscode-typeshade/node_modules/@typeshade/tsserver-plugin/` as a real directory before
 `vsce package` runs.
 
-**What the `.vsix` weighs, counted honestly.** It carries the compiler's language service
+**What the one `.vsix` weighed, before the ten.** It carried the compiler's language service
 twice, and `typescript` twice with it (§2). The plugin bundle was 10.6 MB (11,131,568 bytes) and
 the extension bundle 10.7 MB (11,178,709 bytes) as built at `7f0b482`, so the `.vsix` carried
 about 21 MB of JavaScript before compression and before anything else. At run time that was
@@ -1277,19 +1278,47 @@ written down so a complaint has something to point at.
 the repository root has Apache 2.0. The package step copies the root `LICENSE` and `NOTICE` in beside
 the manifest before packaging.
 
+**There is one package for each platform.** `scripts/package-options.mjs` lists the ten targets, by
+the names VS Code gives them: `win32-x64`, `win32-arm64`, `linux-x64`, `linux-arm64`,
+`linux-armhf`, `darwin-x64`, `darwin-arm64`, `alpine-x64`, `alpine-arm64` and `web`. The compiler
+moves to TypeScript 7.1, which is a native program for each platform and a wasm build for the
+browser (#76, decided 2026-12-22), and a package for each platform carries only its own. The
+extension has one version, and all ten packages carry it.
+
+- A desktop package holds the desktop bundles, and the web package holds the web ones. Measured on
+  2026-12-22 at the pin `6cc14c4e`: a desktop `.vsix` is 5.2 MB and the web one 1.7 MB.
+- Every package keeps `browser` in its manifest, a desktop package too. `vsce` turns that field into
+  the tag `__web_extension`. A registry keeps the tags of an extension and not of a package, and
+  VS Code drops the web package from the list while the tag is missing (read in the gallery code of
+  VS Code 1.151.1, not tried against a registry).
+- A platform with no package of its own, such as FreeBSD, stays at 0.3.0, the last version with one
+  package for all.
+
 **The publish workflow is `.github/workflows/publish-extension.yml`**, in the shape
 `publish-mcp.yml` set: a push of the tag `extension-v<version>` on a commit on `main` is the
-publish, and the run checks both before it builds. It calls `ci.yml` first, the electron job
-and the web job included, then packs with `scripts/package-extension.mjs` and runs the electron suite again
-against the directory the `.vsix` was packed from (`TYPESHADE_EXTENSION_PATH`), so what the suite
-tests is what the registries receive. Only then does a second job, which installs nothing but the
-two publishing tools, upload those bytes and attach the `.vsix` to the tag's release, so a publish
-can be reproduced from the exact artifact that went out. A `workflow_dispatch` run packs and tests
-and never uploads, so the packaging can be exercised without a tag. CI's electron job runs the
-packaged suite on every pull request too, so a packaging regression is red before a release.
+publish, and the run checks both before it builds. It has four parts.
+
+1. `verify` calls `ci.yml`, with the electron, `desktop` and `web` jobs.
+2. `pack` packs all ten on one Linux runner with `scripts/package-extension.mjs --target all`.
+3. `test` unpacks a `.vsix` on a runner of its own platform and runs the electron suite against it
+   (`TYPESHADE_EXTENSION_PATH`), or the web suite for `web`. So what the suite tests is what the
+   registries receive. GitHub has no runner for `linux-armhf` and the two `alpine` targets: those
+   three are packed and not tested.
+4. `publish` installs nothing but the two publishing tools. It attaches the ten files to the tag's
+   release and then uploads the same bytes, so a publish can be reproduced from the exact artifact
+   that went out.
+
+If an upload stops half way, some of the ten are published. Re-run the failed `publish` job alone: it
+finds all ten on the release and passes `--skip-duplicate`, which skips what is published. Never move the tag after an
+upload; bump the version. A run whose packages differ from the ones on the release stops before it
+uploads, so one version cannot hold two builds.
+
+A `workflow_dispatch` run packs and tests and never
+uploads, so the packaging can be exercised without a tag. CI runs the packaged suite on every pull
+request too, so a packaging regression is red before a release.
 
 **The package is staged, not packed in place.** `scripts/package-extension.mjs` copies what ships
-into `out/extension`: the manifest without its scripts and dev dependencies, the extension's
+into `out/stage/<target>`: the manifest without its scripts and dev dependencies, the extension's
 bundle, the Canvas tab's webview bundle (`dist/webview/canvas.js`, §4), the plugin's bundle as a real `node_modules/@typeshade/tsserver-plugin` directory with a
 minimal `package.json`, the extension's README and CHANGELOG, and the repository's LICENSE and
 NOTICE. The plugin is the staged manifest's one dependency, which is what makes vsce's `npm list`
@@ -1299,19 +1328,18 @@ TypeScript's answers included. With the Canvas tab's webview bundle it is 11 fil
 and the suite passes against the staged directory again, so a `.vsix` that forgot the bundle
 would fail the Canvas case rather than ship a tab that never loads.
 
-**The web files are staged too, and checked before `vsce` runs.** The stage also gets
-`dist/web/extension.js` and the plugin's `index.web.js`, and the staged plugin `package.json`
-names both entries: `main: ./index.js`, `browser: ./index.web.js` (§3.1). Measured on
-2026-09-29: 13 files, 5,398,701 bytes (5.15 MiB), the manifest's `ExtensionKind` is
-`workspace,web` and it carries the `__web_extension` tag, both inferred by `vsce` from `main` plus
-`browser`. The self-check runs before `vsce` and throws when either manifest's `main` or `browser`
-is not a `./` path to a non-empty file in the stage, because `vsce` checks only the extension's
-own `browser`. Both the electron and the web suites run against the staged bytes.
+**The web package is staged the same way, and checked before `vsce` runs.** It holds
+`dist/web/extension.js` and the plugin's `index.web.js`, its manifest has `browser` and no `main`,
+and its plugin `package.json` has `browser: ./index.web.js` (§3.1). `vsce` infers the
+`ExtensionKind` from those fields: `web` for the web package, `workspace,web` for a desktop one.
+The self-check runs before `vsce` and throws when an entry of either manifest is not a `./` path to
+a non-empty file in the stage, because `vsce` checks only the extension's own `browser`. Both the
+electron and the web suites run against the staged bytes.
 
 **Both registries, in one run.** The same job publishes to the Visual Studio Marketplace with
 `npx @vscode/vsce publish` and then to Open VSX with `npx ovsx publish`, creating the `typeshade`
-namespace there first when it does not exist yet, over the one `.vsix`
-it already built, so the two registries cannot end up carrying different bytes for one version.
+namespace there first when it does not exist yet, over the ten `.vsix`
+files it already built, so the two registries cannot end up carrying different bytes for one version.
 Each token reaches its tool through the environment, `VSCE_PAT` and `OVSX_PAT` read from
 `secrets`, never as a command-line argument, so neither can land in a log line. Open VSX second
 rather than first because the Marketplace is the one whose failure should stop the run.

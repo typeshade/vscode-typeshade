@@ -1,17 +1,55 @@
-// What `scripts/package-extension.mjs` decides before it packs: the version of the package and how
-// `npx` is started. It is apart from the script, which packs when it is imported, so that a test
-// can read both.
+// What `scripts/package-extension.mjs` decides before it packs: the platforms, the version, the
+// names of the packages and how `npx` is started. It is apart from the script, which packs when it
+// is imported, so that a test can read all of it.
 
-/** The one option of the script: stamp the version, for a package that is installed locally. */
+/** Stamp the version, for a package that is installed locally. */
 export const LOCAL = '--local';
 
-/** True for `--local`, false for no argument. Throws for anything else. */
-export function readLocal(args) {
-  const unknown = args.filter((arg) => arg !== LOCAL);
-  if (unknown.length > 0) {
-    throw new Error(`unknown argument ${unknown.join(' ')}: the script takes ${LOCAL} only`);
+/** Every platform the extension is published for, by the names VS Code gives them. `web` is VS Code
+ *  for the Web. */
+export const TARGETS = [
+  'win32-x64',
+  'win32-arm64',
+  'linux-x64',
+  'linux-arm64',
+  'linux-armhf',
+  'darwin-x64',
+  'darwin-arm64',
+  'alpine-x64',
+  'alpine-arm64',
+  'web',
+];
+
+/** The target of the machine the script runs on. Throws when VS Code has none for it. */
+export function hostTarget({ platform, arch, alpine }) {
+  const os = platform === 'linux' && alpine ? 'alpine' : platform;
+  const target = `${os}-${os === 'linux' && arch === 'arm' ? 'armhf' : arch}`;
+  if (!TARGETS.includes(target)) {
+    throw new Error(`no package for ${target}: name one with --target (${TARGETS.join(', ')})`);
   }
-  return args.includes(LOCAL);
+  return target;
+}
+
+/** Reads `--local` and `--target <name>`, which may be repeated; `--target all` is every target.
+ *  With no target the machine's own is packed. Throws for anything else. */
+export function readOptions(args, host) {
+  let local = false;
+  const targets = new Set();
+  for (let at = 0; at < args.length; at++) {
+    if (args[at] === LOCAL) {
+      local = true;
+    } else if (args[at] === '--target') {
+      const target = args[++at];
+      if (target === 'all') TARGETS.forEach((each) => targets.add(each));
+      else if (TARGETS.includes(target)) targets.add(target);
+      else throw new Error(`unknown target ${target}: one of ${TARGETS.join(', ')}, or all`);
+    } else {
+      throw new Error(
+        `unknown argument ${args[at]}: the script takes ${LOCAL} and --target <name>`,
+      );
+    }
+  }
+  return { local, targets: targets.size > 0 ? [...targets] : [hostTarget(host)] };
 }
 
 /** `version` with its patch replaced by the UTC time, `0.3.0` to `0.3.20261222044100`.
@@ -25,14 +63,20 @@ export function localVersion(version, now) {
   return `${major}.${minor}.${stamp}`;
 }
 
-/** The arguments of `execFileSync` that pack `cwd` into `../<file>` with the pinned `vsce`.
+/** The file name of one package, `vscode-typeshade-linux-x64-0.3.0.vsix`, as vsce itself names it. */
+export function vsixName(name, target, version) {
+  return `${name}-${target}-${version}.vsix`;
+}
+
+/** The arguments of `spawn` that pack `cwd`, a stage two directories below `out/`, into `out/` with
+ *  the pinned `vsce`.
  *
  *  `npx` is `npx.cmd` on Windows, which only a shell starts. A shell reads the arguments again, so
  *  the output is a path relative to `cwd`: an absolute one can hold a space. */
-export function packCommand(vsce, file, cwd, platform) {
+export function packCommand(vsce, target, file, cwd, platform) {
   return [
     'npx',
-    ['-y', vsce, 'package', '--out', `../${file}`],
+    ['-y', vsce, 'package', '--target', target, '--out', `../../${file}`],
     { cwd, stdio: 'inherit', shell: platform === 'win32' },
   ];
 }
