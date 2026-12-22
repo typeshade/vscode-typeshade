@@ -1348,8 +1348,8 @@ publish, and the run checks both before it builds. It has four parts.
    release and then uploads the same bytes, so a publish can be reproduced from the exact artifact
    that went out.
 
-If an upload stops half way, some of the ten are published. Re-run the failed `publish` job alone: a
-second attempt passes `--skip-duplicate`, which skips what is there. Never move the tag after an
+If an upload stops half way, some of the ten are published. Re-run the failed `publish` job alone: it
+finds all ten on the release and passes `--skip-duplicate`, which skips what is published. Never move the tag after an
 upload; bump the version. A run whose packages differ from the ones on the release stops before it
 uploads, so one version cannot hold two builds.
 
