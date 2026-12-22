@@ -1,7 +1,7 @@
 // === The web suite: the packaged extension in VS Code for the Web ===
 //
-// Run with `npm run test:web` from the repository root, which builds, stages the package
-// (`scripts/package-extension.mjs`) and then runs this. It serves a real browser build of VS Code
+// Run with `npm run test:web` from the repository root, which builds, stages the web package
+// (`scripts/package-extension.mjs --target web`) and then runs this. It serves a real browser build of VS Code
 // with `@vscode/test-web`, opens the extension in a headless Chromium and runs
 // `packages/vscode-typeshade/test-web/suite.ts` inside the web extension host (`docs/design.md`
 // §6, `docs/playground-bridge.md` §4).
@@ -23,7 +23,7 @@
 //                            keeps one build per directory and deletes it when another commit
 //                            asks, so the default is one directory per commit,
 //                            `.vscode-test-web/<commit>`.
-//   TYPESHADE_EXTENSION_PATH the package to run, instead of `out/extension`, as the electron
+//   TYPESHADE_EXTENSION_PATH the package to run, instead of `out/stage/web`, as the electron
 //                            launcher takes it.
 //   TYPESHADE_WEB_PORT       the port the page is served on (the tool's default is 3000).
 //   TYPESHADE_WEB_TIMEOUT_MS how long the whole run may take before it is failed, 600000 by default.
@@ -65,7 +65,7 @@ const coi = flag('TYPESHADE_WEB_COI', true);
 const dataDir = resolve(
   process.env.TYPESHADE_WEB_DATA_DIR ?? join(root, '.vscode-test-web', commit),
 );
-const stage = resolve(process.env.TYPESHADE_EXTENSION_PATH ?? join(root, 'out/extension'));
+const stage = resolve(process.env.TYPESHADE_EXTENSION_PATH ?? join(root, 'out/stage/web'));
 const suite = join(pkg, 'dist/test-web/suite.js');
 
 for (const [what, path] of [

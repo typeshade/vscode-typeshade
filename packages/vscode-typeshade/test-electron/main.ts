@@ -17,8 +17,8 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const packageRoot = resolve(here, '../..');
 // `TYPESHADE_EXTENSION_PATH` runs the suite against a packaged extension instead: the directory
-// `scripts/package-extension.mjs` packs the .vsix from, which is what the .vsix unpacks to. The
-// suite and its fixture stay this package's.
+// `scripts/package-extension.mjs` packs the .vsix from (`out/stage/<target>`), which is what the
+// .vsix unpacks to. The suite and its fixture stay this package's.
 const extensionDevelopmentPath = process.env.TYPESHADE_EXTENSION_PATH
   ? resolve(process.env.TYPESHADE_EXTENSION_PATH)
   : packageRoot;

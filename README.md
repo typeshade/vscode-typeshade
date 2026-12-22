@@ -90,8 +90,8 @@ machine run it as `xvfb-run -a npm run test:electron`; CI runs it as its own job
 reason.
 
 `npm run test:web` runs the same plugin cases in a browser build of VS Code for the Web, in
-Playwright's Chromium, against the packaged extension (`node scripts/package-extension.mjs`
-first). The browser comes from `npx playwright install chromium`. CI sets
+Playwright's Chromium, against the packaged extension
+(`node scripts/package-extension.mjs --target web` first). The browser comes from `npx playwright install chromium`. CI sets
 `PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD` so that no `npm ci` downloads one except through that command
 in the `web` job, which runs one cell per VS Code build and per isolation setting
 (`docs/design.md` §6).
@@ -101,20 +101,25 @@ To install the extension from a checkout, build it and pack it with `--local`:
 ```bash
 npm run build
 node scripts/package-extension.mjs --local   # prints the path of the .vsix
-code --install-extension out/vscode-typeshade-<version>.vsix
+code --install-extension out/vscode-typeshade-<target>-<version>.vsix
 ```
+
+There is one package for each platform, and the script packs the one of your machine. `--target
+linux-arm64` names another, and `--target all` packs all ten ([`docs/design.md`](./docs/design.md)
+§7).
 
 Then run "Developer: Reload Window". `--local` puts the time in the version, such as
 `0.3.20261222044100`. A package of the version that is already installed fails with `EPERM` on
 Windows while a VS Code window is open, and a new version installs beside it. That version is above
 every release of the same minor, so uninstall the extension before you go back to the Marketplace.
 
-Neither the electron job nor the `web` job is a required check on `main`, but
+CI also runs the electron suite on Windows and macOS, against the package for each (the `desktop`
+job). None of the electron, `desktop` and `web` jobs is a required check on `main`, but
 [`publish-extension.yml`](./.github/workflows/publish-extension.yml) calls all of `ci.yml`, so a
-red run of either one holds a release.
+red run of any of them holds a release.
 
 A pull request that changes only documents (`.md` files outside `packages/` and `plugins/`,
-whose Markdown ships in a package) skips both: they test the packaged extension and read no
+whose Markdown ships in a package) skips all three: they test the packaged extension and read no
 document. The `change scope` job decides from the diff. The required checks still run, because
 the prose check, the tests and the compiler-bump job read documents.
 

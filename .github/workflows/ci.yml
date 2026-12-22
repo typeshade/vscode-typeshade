@@ -160,10 +160,43 @@ jobs:
       # The same suite against the packaged extension: the directory the .vsix is packed from, so
       # the plugin loads from the package's own node_modules as it will for a user
       # (scripts/package-extension.mjs, docs/design.md §7).
-      - run: node scripts/package-extension.mjs
+      - run: node scripts/package-extension.mjs --target linux-x64
       - run: xvfb-run -a node packages/vscode-typeshade/dist/test-electron/main.js
         env:
-          TYPESHADE_EXTENSION_PATH: out/extension
+          TYPESHADE_EXTENSION_PATH: out/stage/linux-x64
+
+  desktop:
+    # The same suite on the other two systems, against the package for each: paths, line ends and
+    # how a process starts differ there, and each has a package of its own (`docs/design.md` §7).
+    # Not a required check; `publish-extension.yml` calls this workflow, so a red cell holds a
+    # release.
+    name: extension tests in a real VS Code (${{ matrix.target }})
+    needs: scope
+    if: needs.scope.outputs.code == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: win32-x64
+            os: windows-latest
+          - target: darwin-arm64
+            os: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: node scripts/package-extension.mjs --target ${{ matrix.target }}
+      - run: node packages/vscode-typeshade/dist/test-electron/main.js
+        env:
+          TYPESHADE_EXTENSION_PATH: out/stage/${{ matrix.target }}
 
   web:
     # The packaged extension in a browser build of VS Code, in a headless Chromium
@@ -211,7 +244,7 @@ jobs:
       # for. `@vscode/test-web` drives it; nothing else here does.
       - run: npx playwright install --with-deps chromium
       - run: npm run build
-      - run: node scripts/package-extension.mjs
+      - run: node scripts/package-extension.mjs --target web
       # What the manifest tells VS Code and what the package carries, read from the .vsix itself:
       # `vsce` checks that the extension's `browser` file exists and never opens the plugin's
       # package.json, and a web host that finds no `browser` field skips the plugin without an
@@ -224,8 +257,10 @@ jobs:
           manifest=$(unzip -p "$vsix" extension.vsixmanifest)
           listing=$(unzip -l "$vsix")
           fail=0
-          grep -q 'Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="workspace,web"' <<<"$manifest" ||
-            { echo "::error::extension.vsixmanifest does not declare ExtensionKind workspace,web"; fail=1; }
+          grep -q 'TargetPlatform="web"' <<<"$manifest" ||
+            { echo "::error::extension.vsixmanifest is not for the target web"; fail=1; }
+          grep -q 'Id="Microsoft.VisualStudio.Code.ExtensionKind" Value="web"' <<<"$manifest" ||
+            { echo "::error::extension.vsixmanifest does not declare ExtensionKind web"; fail=1; }
           grep -q '__web_extension' <<<"$manifest" ||
             { echo "::error::extension.vsixmanifest lacks the __web_extension tag"; fail=1; }
           for entry in extension/dist/web/extension.js extension/node_modules/@typeshade/tsserver-plugin/index.web.js; do
