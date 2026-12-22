@@ -6,7 +6,7 @@
 // specifiers are the ones the published package serves, never a deep path into its `src/`, and
 // they resolve to the submodule through the same three mappings the plugin uses.
 
-export { compile, reflect, stageOf, typeKey } from 'typeshade';
+export { compile, isTypeshadeSource, reflect, stageOf, typeKey } from 'typeshade';
 export type {
   CompileResult,
   ConsoleEvent,

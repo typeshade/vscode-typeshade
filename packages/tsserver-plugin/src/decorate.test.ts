@@ -5,6 +5,13 @@ import { createPlugin } from './plugin.js';
 import { LIB, MAIN } from './fixtures.js';
 import { testCreateInfo, testProject } from './testing.js';
 
+// The web entry starts the wasm build, which these tests do not need: node answers with the native
+// compiler. `build-web.test.ts` runs the real start.
+vi.mock('./web-compiler.js', () => {
+  const running = { state: () => 'ready', start: () => undefined, stopped: () => undefined };
+  return { wasmCompiler: () => running, NO_COMPILER: running };
+});
+
 const MANIFEST = '{ "name": "shade-lib", "exports": { "typeshade": "./lib.shade.ts" } }';
 const PACKAGE_JSON = '/p/node_modules/shade-lib/package.json';
 

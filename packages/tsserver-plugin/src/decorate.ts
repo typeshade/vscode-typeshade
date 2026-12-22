@@ -14,7 +14,7 @@ import type ts from 'typescript';
 import { createTypeshadeLanguageService, type TypeshadeLanguageService } from './compiler.js';
 import { withoutCompiler } from './compiler-loss.js';
 import { DocumentSync, type SyncHost } from './documents.js';
-import { isTypeshadeFile } from './directive.js';
+import { isTypeshadeFile, textHasDirective } from './directive.js';
 import { withProgramNames } from './program-names.js';
 import {
   toClassifications,
@@ -159,7 +159,7 @@ export function decorate(
     },
   );
   sync = new DocumentSync(
-    typescript,
+    (fileName, text) => textHasDirective(typescript, fileName, text),
     syncHostOf(info, options.readFrom ?? 'languageServiceHost'),
     shade,
   );

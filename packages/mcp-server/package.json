@@ -24,8 +24,9 @@
     "directory": "packages/mcp-server"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=20.16"
   },
+  "type": "module",
   "bin": {
     "typeshade-mcp": "dist/index.js"
   },
@@ -38,7 +39,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.0.0",
-    "typescript": ">=5.0.0 <6",
+    "typescript": "7.1.2",
     "zod": "^4.6.5"
   },
   "devDependencies": {

@@ -1,41 +1,29 @@
 // === The build: esbuild, not tsc ===
 //
-// Three of the artifacts are CommonJS bundles, because tsserver `require`s a plugin, the VS Code
-// extension host loads the extension's `main` the same way, and an MCP client runs the server's
-// `bin` under node; and all three have to carry the compiler with them: it is a pinned submodule
-// rather than an installed dependency until it publishes (`docs/design.md` §2). `tsc` does the
-// type-checking and emits nothing. The web artifacts are described where they are built: the
-// web plugin, an ES module for a browser worker, and the extension's web entry, a small CommonJS
-// stub for the web extension host.
+// The two desktop artifacts are CommonJS bundles, because tsserver `require`s a plugin and the VS Code
+// extension host loads the extension's `main` the same way. The MCP server is an ES module that an MCP
+// client runs under node. All three carry the compiler: it is a pinned submodule rather than an
+// installed dependency until it publishes (`docs/design.md` §2). `tsc` does the type-checking and
+// emits nothing. The web artifacts are described where they are built: the web plugin, an ES module
+// for a browser worker, and the extension's web entry, a small CommonJS stub for the web extension
+// host.
 //
-// The bundles are NOT configured alike, and the difference is load-bearing.
+// The compiler asks TypeScript 7.1, which is JavaScript that starts a program of its own. The bundles
+// differ in how they get the two:
 //
-//   plugin      `typescript` is INLINED, and that is a correction: it was external until a real
-//               VS Code proved it could not be. The bundled compiler builds a TypeScript program
-//               of its own, with `lib: []` and the ambient `SHADE_DTS`, so the bundle requires
-//               `typescript` at run time whatever the plugin itself does. External, that require
-//               resolves by node walking up from wherever the bundle sits: in this repository it
-//               finds the workspace's own copy, and in a packaged `.vsix` it finds nothing at
-//               all. Neither is the host's instance, and the first is worse than the second,
-//               because it works. `packages/vscode-typeshade/test-electron/` ran the plugin in
-//               VS Code 1.137, whose tsserver is TypeScript 6.0.3, and the two `SyntaxKind`
-//               tables disagreed on the first request. What stays host-owned is every node that
-//               came from tsserver: the plugin reads those with `modules.typescript`, the
-//               instance tsserver handed it, and never with the bundled copy;
-//               `packages/tsserver-plugin/src/directive.ts` is where that rule lives.
-//   extension   `typescript` is INLINED. The VS Code extension host injects `vscode` and
-//               resolves everything else from what the `.vsix` ships, and the preview panel
-//               runs a language service of its own (§4), so an external `typescript` would
-//               throw on its first require in a packaged extension while working perfectly in
-//               the development host, where `node_modules` is on disk.
-//   MCP server  `typescript` is EXTERNAL again, for a third reason: the server is an npm
-//               package with a `bin`, so npm installs `typescript` beside it as an ordinary
-//               dependency, and nothing hands it one. The MCP SDK and zod are external too:
-//               the SDK's own build carries ajv, ajv-formats and three of ajv's dependencies,
-//               and a bundle of that would republish their code without their license notices.
-//               Installed by npm, each package keeps its own, and the bundle holds only the
-//               compiler and this repository, both under the LICENSE the publish copies in
-//               (`docs/agents.md` §3.6).
+//   plugin      The JavaScript is INLINED, since a package that tsserver or VS Code loads resolves
+//               nothing but what the `.vsix` ships. The program is a package beside it
+//   extension   (`nativeTypescript` below). A node that came from tsserver is still read with
+//               `modules.typescript`, the classic instance tsserver hands the plugin
+//               (`packages/tsserver-plugin/src/directive.ts`).
+//   web plugin  The JavaScript is INLINED, and the program is a wasm build that the plugin loads.
+//   MCP server  Both are EXTERNAL: the server is an npm package, so npm installs `typescript` and
+//               its native program beside it. The MCP SDK and zod are external too: the SDK's own
+//               build carries ajv, ajv-formats and three of ajv's dependencies, and a bundle of that
+//               would republish their code without their license notices. Installed by npm, each
+//               package keeps its own, and the bundle holds only the compiler and this repository,
+//               both under the LICENSE the publish copies in (`docs/agents.md` §3.6). It is an ES
+//               module because TypeScript 7.1 is one, which `require` takes only from Node 20.19.
 
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
@@ -120,7 +108,7 @@ const shared = {
   logLevel: 'warning',
 };
 
-/** What the three node bundles add to `shared`.
+/** What the desktop bundles, and the electron suite, add to `shared`.
  *
  *  `import.meta.url` needs a definition because the compiler is ESM source going into a
  *  CommonJS bundle, and one module reads it: `core/diagnostics/loc.ts` derives the path prefix
@@ -346,6 +334,7 @@ built.push(
     entry: 'packages/mcp-server/src/index.ts',
     outfile: 'packages/mcp-server/dist/index.js',
     external: ['typescript', '@modelcontextprotocol/server', 'zod'],
+    base: { ...shared, platform: 'node', format: 'esm', target: 'node20' },
     define: {
       __TYPESHADE_MCP_VERSION__: JSON.stringify(mcpPackage.version),
       __TYPESHADE_COMPILER__: JSON.stringify(compilerVersion()),

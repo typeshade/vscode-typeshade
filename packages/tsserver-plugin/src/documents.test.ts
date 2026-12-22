@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import typescript from 'typescript';
 import { createTypeshadeLanguageService } from './compiler.js';
+import { textHasDirective } from './directive.js';
 import { DocumentSync } from './documents.js';
 import { CLEAN, CLEAN_WITHOUT_DIRECTIVE, LIB, MAIN } from './fixtures.js';
 import { testProject } from './testing.js';
@@ -10,7 +11,11 @@ function setup(files: Readonly<Record<string, string>>) {
   const project = testProject(files);
   let sync: DocumentSync | undefined;
   const shade = createTypeshadeLanguageService({ readDocument: (uri) => sync?.readDocument(uri) });
-  sync = new DocumentSync(typescript, project.host, shade);
+  sync = new DocumentSync(
+    (fileName, text) => textHasDirective(typescript, fileName, text),
+    project.host,
+    shade,
+  );
   return { project, shade, sync };
 }
 
