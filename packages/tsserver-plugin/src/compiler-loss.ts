@@ -9,6 +9,8 @@
 //                               lost too, or the system refuses to start it, the service throws, and
 //                               a throw out of a diagnostics request ends the check of every file
 //                               behind it, plain TypeScript included.
+//                               A shader that nothing checked must not look right, so its
+//                               diagnostics are then one TS8081 that names the program.
 //   the wasm build starts       the service answers with nothing, and with TS8081, which tells the
 //                               author of a web page to call `initCompiler()`. In an editor that
 //                               is the plugin's to do.
@@ -21,17 +23,54 @@ import type {
 
 const NOWHERE: TypeshadePosition = { line: 0, character: 0 };
 
-/** Whether a diagnostic is the TS8081 that names the call this plugin makes itself. The other forms
- *  of TS8081 say what happened to the compiler on this source, and those are shown. */
-function asksForStart({ code, message }: TypeshadeDiagnostic): boolean {
-  return code === 'TS8081' && message.includes('initCompiler()');
+/** Whether a diagnostic is a TS8081 that says there is no compiler. The other forms of TS8081 say
+ *  what happened to the compiler on this source, and those are shown as they are. */
+function saysAbsent({ code, message }: TypeshadeDiagnostic): boolean {
+  return (
+    code === 'TS8081' &&
+    (message.includes('initCompiler()') || message.startsWith('This host has no native'))
+  );
+}
+
+/** What went wrong first: the compiler wraps the system's error in its own. */
+export function reasonOf(error: unknown): string {
+  let at = error;
+  while (at instanceof Error && at.cause !== undefined) at = at.cause;
+  return at instanceof Error ? at.message : String(at);
+}
+
+/** `text` with a full stop, to stand before another sentence. */
+export function sentence(text: string): string {
+  return /[.!?]$/.test(text) ? text : `${text}.`;
+}
+
+/**
+ * The one diagnostic of a shader that nothing checked.
+ *
+ * @param uri - the shader.
+ * @param message - what did not run, and what the author can do.
+ * @returns a TS8081 at the start of the file, as the compiler reports it in a host without one.
+ */
+export function uncheckedDiagnostic(uri: string, message: string): TypeshadeDiagnostic {
+  return {
+    uri,
+    range: { start: NOWHERE, end: NOWHERE },
+    span: { start: 0, length: 0 },
+    severity: 'error',
+    message,
+    code: 'TS8081',
+    source: 'typeshade',
+  };
 }
 
 /** What {@link withoutCompiler} tells its caller. */
 export interface CompilerLoss {
-  /** The compiler has not started, or it stopped for good. Without this member, which the desktop
-   *  does not have because nothing there can start it, the author sees the TS8081. */
+  /** The compiler has not started, or it stopped for good, and this side can start it: the web. The
+   *  diagnostics then leave the TS8081 out. */
   absent?(): void;
+  /** The sentence for a shader that was not checked, from the reason. Without this member its
+   *  diagnostics are empty. */
+  unchecked?(reason: string): string;
   /** The compiler threw during `request`, whose answer is empty. */
   lost(request: string, error: unknown): void;
 }
@@ -54,6 +93,7 @@ export function withoutCompiler(
   loss: CompilerLoss,
 ): TypeshadeLanguageService {
   let pausedUntil = 0;
+  let reason = '';
   const ask = <T>(request: string, absent: T, use: () => T): T => {
     const began = Date.now();
     if (began < pausedUntil) return absent;
@@ -62,20 +102,27 @@ export function withoutCompiler(
     } catch (error) {
       const now = Date.now();
       if (now - began > SLOW_MS) pausedUntil = now + PAUSE_MS;
+      reason = sentence(reasonOf(error));
       loss.lost(request, error);
       return absent;
     }
   };
-  const shown = (diagnostics: readonly TypeshadeDiagnostic[]): readonly TypeshadeDiagnostic[] => {
-    if (loss.absent === undefined || !diagnostics.some(asksForStart)) return diagnostics;
+  const unchecked = (uri: string, why: string): TypeshadeDiagnostic[] =>
+    loss.unchecked === undefined ? [] : [uncheckedDiagnostic(uri, loss.unchecked(why))];
+  const diagnosticsOf = (uri: string): readonly TypeshadeDiagnostic[] => {
+    const found = ask('diagnostics', undefined, () => shade.getDiagnostics(uri));
+    if (found === undefined) return unchecked(uri, reason);
+    const absent = found.find(saysAbsent);
+    if (absent === undefined) return found;
+    if (loss.absent === undefined) return unchecked(uri, absent.message);
     loss.absent();
-    return diagnostics.filter((d) => !asksForStart(d));
+    return found.filter((d) => !saysAbsent(d));
   };
   return {
     openDocument: (uri, text, version) => shade.openDocument(uri, text, version),
     updateDocument: (uri, text, version) => shade.updateDocument(uri, text, version),
     closeDocument: (uri) => shade.closeDocument(uri),
-    getDiagnostics: (uri) => ask('diagnostics', [], () => shown(shade.getDiagnostics(uri))),
+    getDiagnostics: diagnosticsOf,
     getCompletions: (uri, position) =>
       ask('completions', [], () => shade.getCompletions(uri, position)),
     getHover: (uri, position) => ask('hover', undefined, () => shade.getHover(uri, position)),

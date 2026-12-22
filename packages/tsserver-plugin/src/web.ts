@@ -27,7 +27,15 @@ import { createPlugin } from './plugin.js';
 import { wasmCompiler } from './web-compiler.js';
 
 /** The wasm build that the package has beside this file (`scripts/package-extension.mjs`). */
-const compiler = wasmCompiler(new URL('./tsc.wasm.gz', import.meta.url));
+const WASM = new URL('./tsc.wasm.gz', import.meta.url);
+
+const compiler = wasmCompiler(WASM);
+
+/** What a shader reports when that build does not start. */
+const unchecked = (reason: string): string =>
+  'The TypeShade compiler did not run, so nothing checked this file. It needs ' +
+  `${WASM.href}, which failed: ${reason} Check that this page can reach that file, then reload ` +
+  'the window.';
 
 /** Whether the extension's configuration reached this server (`extension.web.ts`). */
 let configured = false;
@@ -38,6 +46,7 @@ const compilerWhenAlone: CompilerStart = {
   start: (settled, log) => {
     if (configured) compiler.start(settled, log);
   },
+  failure: () => compiler.failure(),
   stopped: () => compiler.stopped(),
 };
 
@@ -56,7 +65,7 @@ export default function init(modules: { readonly typescript: typeof ts }): ts.se
     return semantic ? compiler : compilerWhenAlone;
   };
   return {
-    ...createPlugin(modules, { readFrom: 'serverHost', compiler: compilerFor }),
+    ...createPlugin(modules, { readFrom: 'serverHost', compiler: compilerFor, unchecked }),
     onConfigurationChanged: () => {
       configured = true;
     },

@@ -99,8 +99,27 @@ describe('TS8081', () => {
     expect(absent).not.toHaveBeenCalled();
   });
 
-  it('is shown on the desktop, where nothing can start the compiler', () => {
-    const shade = withoutCompiler(saying(ASKS), { lost: vi.fn() });
-    expect(shade.getDiagnostics(FILE)).toHaveLength(2);
+  it('becomes the sentence of this side where nothing can start the compiler: the desktop', () => {
+    const unchecked = (reason: string): string => `did not run: ${reason}`;
+    for (const message of [ASKS, 'This host has no native TypeScript binary, and no wasm.']) {
+      const shade = withoutCompiler(saying(message), { unchecked, lost: vi.fn() });
+      expect(shade.getDiagnostics(FILE)).toMatchObject([
+        { code: 'TS8081', source: 'typeshade', message: `did not run: ${message}` },
+      ]);
+    }
+  });
+});
+
+describe('the diagnostics of a shader that nothing checked', () => {
+  it('are one error with the reason of the system, and the other answers stay empty', () => {
+    const cause = new Error('spawnSync tsc.exe EACCES');
+    const shade = withoutCompiler(throwing(new Error('The process was lost.', { cause })), {
+      unchecked: (reason) => `did not run: ${reason}`,
+      lost: vi.fn(),
+    });
+    expect(shade.getDiagnostics(FILE)).toMatchObject([
+      { code: 'TS8081', severity: 'error', message: 'did not run: spawnSync tsc.exe EACCES.' },
+    ]);
+    expect(shade.getHover(FILE, AT)).toBeUndefined();
   });
 });

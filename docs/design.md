@@ -475,12 +475,14 @@ How it is wired:
   `typescript/lib/getExePath.js`, and inlined that file is the bundle. The build changes that one
   expression: the bundle resolves `typescript/package.json`, or `typescript-7/package.json` in this
   repository, takes the one of the version it was built with, and TypeScript's own search goes on
-  from there (`scripts/build.mjs`). The build fails when a new TypeScript no longer has the
-  expression. So a package carries `node_modules/typescript` with the manifest and the licenses, and
-  the native package beside it.
+  from there (`scripts/build.mjs`). The build also makes the client throw, with the system's code,
+  when the system refuses to start the program: node would raise an event that nothing handles. The
+  build fails when a new TypeScript no longer has the text it changes. So a package carries
+  `node_modules/typescript` with the manifest and the licenses, and the native package beside it.
 - **When the program fails.** The service starts a new child and asks again, once. When that one is
   lost too, or the system refuses to run the program, it throws. The plugin then answers that request
-  with nothing and writes a line to the tsserver log, so plain TypeScript in the same server goes on
+  with nothing, or for the diagnostics with one TS8081 that names the program, and writes a line to
+  the tsserver log, so plain TypeScript in the same server goes on
   (`packages/tsserver-plugin/src/compiler-loss.ts`). After a failure that took seconds it does not
   ask for 30 s. The extension's preview uses the same wrapper and logs to the extension host.
 - **Node 20.16** is what TypeScript's client needs (`process.getBuiltinModule`), so `engines.vscode`
@@ -822,8 +824,8 @@ declares the encoding, which makes the browser unpack it, works too.
 - _While it starts._ A shader has no TypeShade answers and no false ones: the plugin returns nothing,
   and never the compiler's TS8081, which tells the author of a web page to call `initCompiler()`.
   When the compiler runs, the plugin asks the editor to check again (`Project.refreshDiagnostics`).
-- _When it does not start._ A failed download is tried twice more. Then the plugin writes the reason to the tsserver log and leaves shaders to
-  TypeScript, as if it had not loaded. A compiler that stops later is started again, three times at
+- _When it does not start._ A failed download is tried twice more. Then the plugin writes the reason to the tsserver log, and a shader reports one
+  TS8081 that names the file and the reason, since a shader that nothing checked must not look right. A compiler that stops later is started again, three times at
   most.
 - _The outline._ VS Code always asks the syntax server for it, so on an isolated page it is
   TypeScript's own outline of the file. A second compiler there would keep the compiler's outline,

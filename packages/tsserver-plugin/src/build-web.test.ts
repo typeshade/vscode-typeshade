@@ -3,8 +3,10 @@ import { execFileSync } from 'node:child_process';
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -78,6 +80,8 @@ function drive(options: {
   nodeLikeShim?: boolean;
   /** Send the plugin the extension's configuration, as a server that is the only one gets it. */
   alone?: boolean;
+  /** Another desktop bundle than the built one. */
+  bundle?: string;
   /** How many downloads of the wasm build fail first. */
   failures?: number;
   /** The wasm build the bundle's `fetch` gets; `null` is a server that has none. */
@@ -87,7 +91,8 @@ function drive(options: {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-web-'));
   try {
     // The desktop bundle stays where it is: it finds the native compiler from its own place.
-    const bundle = options.kind === 'web' ? join(dir, 'plugin.mjs') : DESKTOP_BUNDLE;
+    const bundle =
+      options.kind === 'web' ? join(dir, 'plugin.mjs') : (options.bundle ?? DESKTOP_BUNDLE);
     if (options.kind === 'web') cpSync(WEB_BUNDLE, bundle);
     const config = join(dir, 'config.json');
     const wasm = options.wasm === null ? undefined : (options.wasm ?? WASM);
@@ -277,12 +282,16 @@ describe('the web bundle while its compiler starts', () => {
     expect(codesOf(output.results[0], '/p/a.shade.ts')).toEqual([]);
   });
 
-  it('leaves a shader to TypeScript when the compiler does not start', () => {
+  it('reports one TS8081 on a shader when the compiler does not start, and nothing elsewhere', () => {
     const output = drive({ ...semantic, wasm: null, cases: shaders });
     const [first] = output.results;
     expect(codesOf(first, '/p/a.shade.ts', 'early')).toEqual([]);
-    expect(codesOf(first, '/p/a.shade.ts')).toContain(1206);
-    expect(codesOf(first, '/p/a.shade.ts')).not.toContain(8081);
+    const [found, ...more] = first.diagnostics['/p/a.shade.ts'] as Diagnostic[];
+    expect(more).toEqual([]);
+    expect(found).toMatchObject({ code: 8081, source: 'typeshade' });
+    expect(found.text).toContain('nothing checked this file');
+    expect(found.text).toMatch(/tsc\.wasm\.gz, which failed: the server answered 404/);
+    expect(codesOf(first, '/p/b.ts')).toEqual([2322]);
     expect(output.fetched).toBe(3);
   });
 
@@ -432,5 +441,53 @@ describe('the web bundle reads through serverHost', () => {
       cases: [importer],
     });
     expect(codesOf(desktop.results[0], '/p/main.shade.ts')).not.toEqual([]);
+  });
+});
+
+describe('the desktop bundle when the system does not run the native program', () => {
+  it('reports one TS8081 on a shader that names the program, and nothing elsewhere', () => {
+    // A package as the extension has it, whose program is not executable.
+    const dir = realpathSync(mkdtempSync(join(tmpdir(), 'typeshade-blocked-')));
+    try {
+      const native = `@typescript/typescript-${process.platform}-${process.arch}`;
+      const modules = join(dir, 'node_modules');
+      const installed = fileURLToPath(new URL('../../../node_modules', import.meta.url));
+      const program = join(modules, native, 'lib/tsc');
+      mkdirSync(join(modules, native, 'lib'), { recursive: true });
+      mkdirSync(join(modules, 'typescript'), { recursive: true });
+      cpSync(
+        join(installed, 'typescript-7/package.json'),
+        join(modules, 'typescript/package.json'),
+      );
+      cpSync(join(installed, native, 'package.json'), join(modules, native, 'package.json'));
+      writeFileSync(program, 'not a program', { mode: 0o644 });
+      const bundle = join(dir, 'index.js');
+      cpSync(DESKTOP_BUNDLE, bundle);
+
+      const output = drive({
+        kind: 'desktop',
+        mode: 'semantic',
+        stripGlobals: false,
+        bundle,
+        cases: [
+          {
+            name: 'a shader and a plain file',
+            files: { '/p/a.shade.ts': BROKEN, '/p/b.ts': PLAIN_TS },
+            diagnosticsOf: ['/p/a.shade.ts', '/p/b.ts'],
+          },
+        ],
+      });
+      const [result] = output.results;
+      const [found, ...more] = result.diagnostics['/p/a.shade.ts'] as Diagnostic[];
+      expect(more).toEqual([]);
+      expect(found).toMatchObject({ code: 8081, source: 'typeshade' });
+      expect(found.text).toContain(
+        `It needs the program ${program}, which failed: the system did not start it (EACCES).`,
+      );
+      expect(found.text).toContain('TypeScript: Restart TS Server');
+      expect(codesOf(result, '/p/b.ts')).toEqual([2322]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

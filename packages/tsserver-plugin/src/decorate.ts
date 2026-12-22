@@ -12,7 +12,7 @@
 
 import type ts from 'typescript';
 import { createTypeshadeLanguageService, type TypeshadeLanguageService } from './compiler.js';
-import { withoutCompiler } from './compiler-loss.js';
+import { uncheckedDiagnostic, withoutCompiler } from './compiler-loss.js';
 import { DocumentSync, type SyncHost } from './documents.js';
 import { isTypeshadeFile, textHasDirective } from './directive.js';
 import { withProgramNames } from './program-names.js';
@@ -77,6 +77,8 @@ export interface CompilerStart {
   /** Starts the compiler unless it runs, starts or must not. Calls `settled` when that start is
    *  over, whether it worked or not. */
   start(settled: () => void, log: Log): void;
+  /** Why the state is `failed`. */
+  failure(): string;
   /** The compiler said that it is not there although `state` says `ready`: it stopped. */
   stopped(): void;
 }
@@ -97,6 +99,9 @@ export interface DecorateOptions {
   /** The start of the compiler for one project's server. The desktop has none: the first request
    *  starts the native program there. */
   compiler?: (info: ts.server.PluginCreateInfo) => CompilerStart;
+  /** What a shader reports when the compiler does not run: a sentence that names what did not run,
+   *  for the reason given, and what the author can do. */
+  unchecked?: (reason: string) => string;
 }
 
 /**
@@ -153,6 +158,7 @@ export function decorate(
     ),
     {
       absent: compiler && (() => compiler.stopped()),
+      unchecked: options.unchecked,
       lost: (request, error) => {
         const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
         log(`[typeshade] the compiler failed during ${request}: ${reason}`);
@@ -175,15 +181,11 @@ export function decorate(
    *  program (or taken it out, when its directive was just deleted).
    *
    *  Where the plugin starts the compiler, the first shader does it, so a window with no shader
-   *  never loads it. Until it runs, the service answers a shader with nothing; when it runs, the
-   *  editor is told to ask again. A compiler that could not start leaves the file to TypeScript, as
-   *  a plugin that could not load does. */
+   *  never loads it. Until it runs, the service answers a shader with nothing; when it runs, or
+   *  could not start, the editor is told to ask again. */
   function isShade(fileName: string): boolean {
     const directive = isTypeshadeFile(typescript, inner, fileName);
-    if (directive && compiler !== undefined) {
-      if (compiler.state() === 'failed') return false;
-      compiler.start(refresh, log);
-    }
+    if (directive) compiler?.start(refresh, log);
     const held = documents.sync(fileName, directive);
     return directive && held;
   }
@@ -305,9 +307,14 @@ export function decorate(
 
   override('getSemanticDiagnostics', (fileName) => {
     if (!isShade(fileName)) return inner.getSemanticDiagnostics(fileName);
-    if (!compilerRuns()) return [];
     const sourceFile = sourceFileOf(fileName);
     if (!sourceFile) return inner.getSemanticDiagnostics(fileName);
+    if (compiler?.state() === 'failed') {
+      const reason = compiler.failure();
+      const message = options.unchecked?.(reason) ?? reason;
+      return [toTsDiagnostic(ctx, sourceFile, uncheckedDiagnostic(fileName, message))];
+    }
+    if (!compilerRuns()) return [];
     // Deduplicated BEFORE conversion, while `source` still says which half a diagnostic came
     // from: the syntactic pass is passed through untouched, and the service's own answer carries
     // the TypeShade program's copy of the same parse errors.

@@ -6,6 +6,7 @@
 //
 // One worker has one compiler, however many projects tsserver opens in it.
 
+import { reasonOf, sentence } from './compiler-loss.js';
 import { initCompiler } from './compiler-wasm.js';
 import type { CompilerStart, Log } from './decorate.js';
 
@@ -53,6 +54,7 @@ async function wasmBuild(url: URL): Promise<Response> {
 export function wasmCompiler(url: URL): CompilerStart {
   let state: ReturnType<CompilerStart['state']> = 'idle';
   let starts = 0;
+  let failure = '';
   const waiting = new Set<() => void>();
 
   const run = async (log: Log): Promise<void> => {
@@ -64,8 +66,8 @@ export function wasmCompiler(url: URL): CompilerStart {
       log('[typeshade] the compiler started');
     } catch (error) {
       state = 'failed';
-      const message = error instanceof Error ? error.message : String(error);
-      log(`[typeshade] the compiler did not start, leaving shaders to TypeScript: ${message}`);
+      failure = sentence(reasonOf(error));
+      log(`[typeshade] the compiler did not start: ${failure}`);
     }
     const settled = [...waiting];
     waiting.clear();
@@ -74,6 +76,7 @@ export function wasmCompiler(url: URL): CompilerStart {
 
   return {
     state: () => state,
+    failure: () => failure,
     start(settled, log) {
       if (state === 'ready' || state === 'failed') return;
       waiting.add(settled);
@@ -82,7 +85,9 @@ export function wasmCompiler(url: URL): CompilerStart {
       void run(log);
     },
     stopped() {
-      if (state === 'ready') state = starts > RESTARTS ? 'failed' : 'idle';
+      if (state !== 'ready') return;
+      state = starts > RESTARTS ? 'failed' : 'idle';
+      failure = `it stopped ${starts} times.`;
     },
   };
 }

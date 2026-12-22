@@ -65,19 +65,49 @@ const inlineTypescript = { typescript: 'typescript-7' };
  *  the package.json of whatever package the bundle is in. This gives it the `lib/` directory of the
  *  installed TypeScript of the same version: `typescript` in the packaged extension, and
  *  `typescript-7` in this repository. Everything else in the file stays TypeScript's own, the check
- *  of who owns the program included. */
+ *  of who owns the program included.
+ *
+ *  It also reports a program that the system refuses to start. TypeScript goes on with a child that
+ *  has no process: node then raises an `error` event that nothing handles, a write fails with an
+ *  EPIPE that hides the reason, and on Windows the client waits five seconds for a pipe. */
 const nativeTypescript = {
   name: 'native-typescript',
   setup(b) {
-    b.onLoad({ filter: /[\\/]typescript-7[\\/]lib[\\/]getExePath\.js$/ }, ({ path }) => {
+    /** The text of TypeScript's file at `path` with its one `from` replaced by `to`. */
+    const patched = (path, from, to) => {
       const source = readFileSync(path, 'utf8');
-      const from = 'url.fileURLToPath(import.meta.url)';
       if (source.split(from).length !== 2) {
         throw new Error(`${path}: expected one ${from}; read what TypeScript changed`);
       }
+      return source.replace(from, to);
+    };
+    b.onLoad({ filter: /[\\/]typescript-7[\\/]dist[\\/]api[\\/]syncChannel\.js$/ }, ({ path }) => ({
+      contents:
+        patched(
+          path,
+          'const { spawn } = process.getBuiltinModule("node:child_process");',
+          'const spawn = startedBy(process.getBuiltinModule("node:child_process"));',
+        ) +
+        `
+function startedBy({ spawn, spawnSync }) {
+  return (exe, args, options) => {
+    const child = spawn(exe, args, options);
+    if (child.pid !== undefined) return child;
+    child.on('error', () => {});
+    const { error } = spawnSync(exe, ['--version'], { windowsHide: true });
+    throw new Error('the system did not start it (' + (error?.code ?? 'no reason given') + ')');
+  };
+}
+`,
+    }));
+    b.onLoad({ filter: /[\\/]typescript-7[\\/]lib[\\/]getExePath\.js$/ }, ({ path }) => {
       return {
         contents:
-          source.replace(from, 'installedTypescript({ fs, module, path })') +
+          patched(
+            path,
+            'url.fileURLToPath(import.meta.url)',
+            'installedTypescript({ fs, module, path })',
+          ) +
           `
 function installedTypescript({ fs, module, path }) {
   const require = module.createRequire(import.meta.url);
