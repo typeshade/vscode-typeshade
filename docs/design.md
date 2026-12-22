@@ -868,7 +868,7 @@ tab that is not text, so it is built differently. The webview gets no compiler: 
 host compiles the active file's workspace with the compiler it already holds (`canvas.ts`),
 packs each file into the manifest the compiler's program runtime loads (`packModule`), works
 out what every binding of each program gets (`canvas-plan.ts`), and posts the result. The
-webview runs a second, browser-side bundle (`dist/webview/canvas.js`, 682 KB, built from
+webview runs a second, browser-side bundle (`dist/webview/canvas.js`, 436 KB, built from
 `src/webview/canvas.ts`) that carries `typeshade/runtime` and none of the compiler. It loads the
 manifests, records one render pass per file each frame and puts the last into the canvas. The
 panel writes the Canvas document once, on the switch to the tab, and then only messages it, since
