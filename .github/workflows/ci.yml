@@ -6,9 +6,9 @@ name: ci
 #
 # A pull request that changes only documents (a `.md` file outside `packages/` and `plugins/`,
 # whose Markdown ships in a package) runs the two required jobs, which read documents (the prose
-# check, the tests, `compiler-changes.md`), and skips `electron` and `web`, which test the
-# packaged extension and read none. `scope` decides; a push, a dispatch and a release run every
-# job.
+# check, the tests, `compiler-changes.md`), and skips `electron`, `desktop` and
+# `web`, which test the packaged extension and read none. `scope` decides; a push, a dispatch and a
+# release run every job.
 #
 # Node 20 is the floor both packages declare, and the version the VS Code extension host runs
 # is newer than that, so the matrix pins the floor and the current LTS: a plugin that only

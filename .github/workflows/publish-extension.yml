@@ -23,9 +23,12 @@ name: publish-extension
 # A MANUAL RUN NEVER UPLOADS. `workflow_dispatch` runs `verify`, `pack` and `test`, and leaves the
 # .vsix files as an artifact, so the packaging can be exercised without a tag.
 #
-# A RUN THAT FAILED HALF WAY IS RUN AGAIN. Each registry takes the packages one by one, so a failure
-# can leave some published. `--skip-duplicate` makes a second run of the `publish` job skip those and
-# upload the rest, from the same artifact.
+# A RUN THAT FAILED HALF WAY: re-run the failed `publish` job, and nothing else. A failure can leave
+# some of the ten published, and the second attempt skips those (`--skip-duplicate`) and uploads the
+# rest from the same artifact. The first attempt does not skip: a version that is already there is an
+# error then. NEVER MOVE THE TAG after an upload; bump the version. The packages go to the tag's
+# release before the first upload, and a run whose packages differ from the ones there stops, so one
+# version cannot hold two builds.
 #
 # THE TOKENS reach each tool through the environment, never as an argument, so neither can land in
 # a log line: VSCE_PAT (Azure DevOps, Marketplace Manage) and OVSX_PAT (open-vsx.org). The
@@ -40,8 +43,8 @@ permissions:
   contents: read
 
 env:
-  # `npm ci` would otherwise download a Chromium for `@vscode/test-web`, which no step here uses
-  # (the browser is fetched by the `web` job of ci.yml alone).
+  # `npm ci` would otherwise download a Chromium for `@vscode/test-web`, which no step here needs
+  # from it (the `web` job of ci.yml and the `web` cell of `test` fetch the browser).
   PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
 concurrency:
@@ -181,33 +184,48 @@ jobs:
           name: vsix
           path: vsix
 
-      - name: Publish to the Visual Studio Marketplace
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
-        run: npx -y @vscode/vsce@4.0.0 publish --skip-duplicate --packagePath vsix/*.vsix
-
-      # Open VSX takes an extension only into a namespace that exists, and the publisher id is
-      # the namespace. The first release creates it with the same token; a later one finds it.
-      - name: Publish to Open VSX
-        env:
-          OVSX_PAT: ${{ secrets.OVSX_PAT }}
-        run: |
-          set -euo pipefail
-          if [ "$(curl -s -o /dev/null -w '%{http_code}' https://open-vsx.org/api/typeshade)" = 404 ]; then
-            npx -y ovsx@1.2.0 create-namespace typeshade
-          fi
-          npx -y ovsx@1.2.0 publish --skip-duplicate --packagePath vsix/*.vsix
-
       - name: Attach the packages to the release
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
         run: |
           set -euo pipefail
-          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" vsix/*.vsix --repo "$GITHUB_REPOSITORY" --clobber
-          else
-            gh release create "$TAG" vsix/*.vsix --repo "$GITHUB_REPOSITORY" \
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
               --title "VS Code extension ${TAG#extension-v}" \
               --notes "Published to the Visual Studio Marketplace and Open VSX. What changed is in packages/vscode-typeshade/CHANGELOG.md."
           fi
+          mkdir -p attached
+          assets=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          for vsix in vsix/*.vsix; do
+            name=$(basename "$vsix")
+            if ! grep -qxF "$name" <<<"$assets"; then
+              gh release upload "$TAG" "$vsix" --repo "$GITHUB_REPOSITORY"
+              continue
+            fi
+            gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern "$name" --dir attached
+            if ! cmp "$vsix" "attached/$name"; then
+              echo "::error::the release $TAG already has another $name. Nothing was uploaded by" \
+                   "this run; bump the version and push its tag. See docs/design.md §7."
+              exit 1
+            fi
+          done
+
+      - name: Publish to the Visual Studio Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          AGAIN: ${{ github.run_attempt > 1 && '--skip-duplicate' || '' }}
+        run: npx -y @vscode/vsce@4.0.0 publish $AGAIN --packagePath vsix/*.vsix
+
+      # Open VSX takes an extension only into a namespace that exists, and the publisher id is
+      # the namespace. The first release creates it with the same token; a later one finds it.
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+          AGAIN: ${{ github.run_attempt > 1 && '--skip-duplicate' || '' }}
+        run: |
+          set -euo pipefail
+          if [ "$(curl -s -o /dev/null -w '%{http_code}' https://open-vsx.org/api/typeshade)" = 404 ]; then
+            npx -y ovsx@1.2.0 create-namespace typeshade
+          fi
+          npx -y ovsx@1.2.0 publish $AGAIN --packagePath vsix/*.vsix
