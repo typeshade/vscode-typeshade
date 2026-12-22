@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import {
   cpSync,
   existsSync,
@@ -15,6 +15,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import {
   BROKEN,
   CLEAN,
@@ -73,7 +74,7 @@ interface DriverOutput {
 
 /** Runs `cases` against one bundle in a child node process and returns what it printed.
  *  The web bundle is copied to a `.mjs` first: node reads a `.js` with no `type` as CommonJS. */
-function drive(options: {
+async function drive(options: {
   kind: 'web' | 'desktop';
   mode: 'semantic' | 'partial';
   stripGlobals: boolean;
@@ -87,7 +88,7 @@ function drive(options: {
   /** The wasm build the bundle's `fetch` gets; `null` is a server that has none. */
   wasm?: string | null;
   cases: readonly Case[];
-}): DriverOutput {
+}): Promise<DriverOutput> {
   const dir = mkdtempSync(join(tmpdir(), 'typeshade-web-'));
   try {
     // The desktop bundle stays where it is: it finds the native compiler from its own place.
@@ -101,11 +102,11 @@ function drive(options: {
     writeFileSync(driver, DRIVER);
     let stdout: string;
     try {
-      stdout = execFileSync(process.execPath, [driver, config], {
+      // Awaited and not synchronous: a worker that blocks for a minute loses vitest's own calls.
+      ({ stdout } = await promisify(execFile)(process.execPath, [driver, config], {
         encoding: 'utf8',
         maxBuffer: 64 * 1024 * 1024,
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
+      }));
     } catch (error) {
       // The child's own stderr is what says which global or module it reached for.
       const stderr = (error as { stderr?: string }).stderr ?? '';
@@ -186,8 +187,8 @@ describe('the web bundle, loaded with none of node around it', () => {
     },
   ];
 
-  it('loads, creates the plugin over a real language service, and answers, in a normal server', () => {
-    const output = drive({ kind: 'web', mode: 'semantic', stripGlobals: true, cases });
+  it('loads, creates the plugin over a real language service, and answers, in a normal server', async () => {
+    const output = await drive({ kind: 'web', mode: 'semantic', stripGlobals: true, cases });
     // The child really had none of them, so the pass below means something.
     expect(output.globalsLeft).toEqual([]);
     const [broken, documented] = output.results;
@@ -201,13 +202,13 @@ describe('the web bundle, loaded with none of node around it', () => {
     expect(documented.hover[0]).toMatchObject({ display: 'function tint(x: f32): f32' });
   });
 
-  it('still loads where a shim leaves a process with nextTick and a require that fails', () => {
+  it('still loads where a shim leaves a process with nextTick and a require that fails', async () => {
     // This is what holds the build's \`process.browser\` definition in place. With every global
     // deleted the bundled TypeScript never takes its node path whatever the build says, so the
     // test above cannot notice the definition going missing; a \`process.nextTick\` and a
     // \`require\` are exactly the pair that makes TypeScript call itself node-like, and only
     // \`process.browser\` being true keeps it from reading \`os.platform()\` out of nothing.
-    const output = drive({
+    const output = await drive({
       kind: 'web',
       mode: 'semantic',
       stripGlobals: true,
@@ -219,8 +220,8 @@ describe('the web bundle, loaded with none of node around it', () => {
     expect(codesOf(broken, '/p/a.shade.ts')).toEqual([8004]);
   });
 
-  it('answers in a syntax server that is the only one (partial semantic, no resolution, no types)', () => {
-    const output = drive({
+  it('answers in a syntax server that is the only one (partial semantic, no resolution, no types)', async () => {
+    const output = await drive({
       kind: 'web',
       mode: 'partial',
       stripGlobals: true,
@@ -259,8 +260,8 @@ describe('the web bundle while its compiler starts', () => {
   ];
   const semantic = { kind: 'web', mode: 'semantic', stripGlobals: true } as const;
 
-  it('says nothing about a shader, not TS8081, and answers a plain file at once', () => {
-    const output = drive({ ...semantic, cases: shaders });
+  it('says nothing about a shader, not TS8081, and answers a plain file at once', async () => {
+    const output = await drive({ ...semantic, cases: shaders });
     const [first, second] = output.results;
     expect(codesOf(first, '/p/a.shade.ts', 'early')).toEqual([]);
     expect(codesOf(first, '/p/b.ts', 'early')).toContain(2322);
@@ -270,20 +271,20 @@ describe('the web bundle while its compiler starts', () => {
     expect(output.fetched).toBe(1);
   });
 
-  it('downloads nothing for a project with no shader', () => {
-    const output = drive({ ...semantic, cases: plain });
+  it('downloads nothing for a project with no shader', async () => {
+    const output = await drive({ ...semantic, cases: plain });
     expect(output.fetched).toBe(0);
     expect(codesOf(output.results[0], '/p/b.ts')).toContain(2322);
   });
 
-  it('downloads nothing in a syntax server beside a semantic one', () => {
-    const output = drive({ ...semantic, mode: 'partial', cases: shaders });
+  it('downloads nothing in a syntax server beside a semantic one', async () => {
+    const output = await drive({ ...semantic, mode: 'partial', cases: shaders });
     expect(output.fetched).toBe(0);
     expect(codesOf(output.results[0], '/p/a.shade.ts')).toEqual([]);
   });
 
-  it('reports one TS8081 on a shader when the compiler does not start, and nothing elsewhere', () => {
-    const output = drive({ ...semantic, wasm: null, cases: shaders });
+  it('reports one TS8081 on a shader when the compiler does not start, and nothing elsewhere', async () => {
+    const output = await drive({ ...semantic, wasm: null, cases: shaders });
     const [first] = output.results;
     expect(codesOf(first, '/p/a.shade.ts', 'early')).toEqual([]);
     const [found, ...more] = first.diagnostics['/p/a.shade.ts'] as Diagnostic[];
@@ -295,17 +296,17 @@ describe('the web bundle while its compiler starts', () => {
     expect(output.fetched).toBe(3);
   });
 
-  it('tries a failed download again', () => {
-    const output = drive({ ...semantic, failures: 1, cases: shaders });
+  it('tries a failed download again', async () => {
+    const output = await drive({ ...semantic, failures: 1, cases: shaders });
     expect(codesOf(output.results[0], '/p/a.shade.ts')).toEqual([8004]);
     expect(output.fetched).toBe(2);
   });
 
-  it('takes a wasm build that the server has already unpacked', () => {
+  it('takes a wasm build that the server has already unpacked', async () => {
     const wasm = createRequire(import.meta.url).resolve(
       '@typescript/typescript-wasip1-wasm/lib/tsc.wasm',
     );
-    const output = drive({ ...semantic, wasm, cases: shaders });
+    const output = await drive({ ...semantic, wasm, cases: shaders });
     expect(codesOf(output.results[0], '/p/a.shade.ts')).toEqual([8004]);
   });
 });
@@ -374,10 +375,10 @@ describe('the web bundle against the desktop bundle', () => {
     },
   ];
 
-  it('agree on diagnostics, hover and definition for every program', () => {
+  it('agree on diagnostics, hover and definition for every program', async () => {
     expect(cases.length).toBeGreaterThanOrEqual(6);
-    const web = drive({ kind: 'web', mode: 'semantic', stripGlobals: true, cases });
-    const desktop = drive({ kind: 'desktop', mode: 'semantic', stripGlobals: false, cases });
+    const web = await drive({ kind: 'web', mode: 'semantic', stripGlobals: true, cases });
+    const desktop = await drive({ kind: 'desktop', mode: 'semantic', stripGlobals: false, cases });
     expect(web.globalsLeft).toEqual([]);
     for (const [index, result] of web.results.entries()) {
       const twin = desktop.results[index];
@@ -417,8 +418,13 @@ describe('the web bundle reads through serverHost', () => {
     probes: [{ file: '/p/main.shade.ts', find: 'triple(2.)', delta: 1 }],
   };
 
-  it('resolves an import whose package.json only the server host can read', () => {
-    const web = drive({ kind: 'web', mode: 'semantic', stripGlobals: true, cases: [importer] });
+  it('resolves an import whose package.json only the server host can read', async () => {
+    const web = await drive({
+      kind: 'web',
+      mode: 'semantic',
+      stripGlobals: true,
+      cases: [importer],
+    });
     const [result] = web.results;
     expect(codesOf(result, '/p/main.shade.ts')).toEqual([]);
     // The hover on the imported name comes from the imported file, which proves the import was
@@ -431,10 +437,10 @@ describe('the web bundle reads through serverHost', () => {
     });
   });
 
-  it('leaves the same import unresolved through the desktop bundle, which asks the language service host', () => {
+  it('leaves the same import unresolved through the desktop bundle, which asks the language service host', async () => {
     // The control: the desktop entry does not read through `serverHost`, so the manifest is not
     // found. If both resolved, the test above would not be about `serverHost`.
-    const desktop = drive({
+    const desktop = await drive({
       kind: 'desktop',
       mode: 'semantic',
       stripGlobals: false,
@@ -445,7 +451,7 @@ describe('the web bundle reads through serverHost', () => {
 });
 
 describe('the desktop bundle when the system does not run the native program', () => {
-  it('reports one TS8081 on a shader that names the program, and nothing elsewhere', () => {
+  it('reports one TS8081 on a shader that names the program, and nothing elsewhere', async () => {
     // A package as the extension has it, whose program is not executable.
     const dir = realpathSync(mkdtempSync(join(tmpdir(), 'typeshade-blocked-')));
     try {
@@ -464,7 +470,7 @@ describe('the desktop bundle when the system does not run the native program', (
       const bundle = join(dir, 'index.js');
       cpSync(DESKTOP_BUNDLE, bundle);
 
-      const output = drive({
+      const output = await drive({
         kind: 'desktop',
         mode: 'semantic',
         stripGlobals: false,
