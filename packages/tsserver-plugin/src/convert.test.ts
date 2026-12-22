@@ -111,7 +111,7 @@ describe('diagnostics', () => {
 
 describe('semantic classifications', () => {
   it('encodes what maps and drops what does not', () => {
-    // Seven of TypeShade's thirteen token types have no counterpart in the 2020 legend, and the
+    // Five of TypeShade's thirteen token types have no counterpart in the 2020 legend, and the
     // legend belongs to VS Code's built-in TypeScript extension, so a dropped token is the
     // honest answer: TextMate still colours it.
     const ctx = context();
@@ -122,5 +122,35 @@ describe('semantic classifications', () => {
     expect(encoded.spans).toHaveLength(3);
     // (function + 1) << 8 | (1 << declaration)
     expect(encoded.spans[2]).toBe(((10 + 1) << 8) | 1);
+  });
+
+  it('encodes a decorator as a function and a resource as a variable that keeps its modifiers', () => {
+    const encoded = toClassifications(context(), URI, [
+      { line: 5, character: 1, length: 8, type: 'decorator', modifiers: [] },
+      {
+        line: 6,
+        character: 16,
+        length: 4,
+        type: 'resource',
+        modifiers: ['declaration', 'readonly'],
+      },
+      { line: 7, character: 2, length: 4, type: 'resource', modifiers: ['readonly'] },
+    ]);
+    const kinds = encoded.spans.filter((_, index) => index % 3 === 2);
+    expect(kinds).toEqual([
+      (10 + 1) << 8,
+      ((7 + 1) << 8) | (1 << 0) | (1 << 3),
+      ((7 + 1) << 8) | (1 << 3),
+    ]);
+  });
+
+  it('drops every type that the legend cannot say', () => {
+    const types = ['builtin', 'operator', 'number', 'string', 'keyword'] as const;
+    const encoded = toClassifications(
+      context(),
+      URI,
+      types.map((type) => ({ line: 6, character: 0, length: 1, type, modifiers: [] })),
+    );
+    expect(encoded.spans).toEqual([]);
   });
 });

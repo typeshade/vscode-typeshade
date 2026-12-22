@@ -294,6 +294,32 @@ export const TSCONFIG = JSON.stringify(
   2,
 );
 
+/** Every name whose colour the TextMate grammar decides by syntax: an attribute with and without
+ *  arguments, and a resource at its declaration and at its uses. */
+export const COLOURS = `"use typeshade"
+
+class Camera {
+  pos: vec4
+}
+
+declare const cam: uniform<Camera>
+declare const data: storage<array<f32>, "read_write">
+
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  const gain = uv.x
+  return cam.pos * gain
+}
+
+@compute([8, 8, 1])
+export function cs(id: builtin<"global_invocation_id", vec3<u32>>) {
+  data[id.x] = 1.
+}
+`;
+
+/** The same text as plain TypeScript, whose colours are TypeScript's own. */
+export const COLOURS_WITHOUT_DIRECTIVE = COLOURS.replace('"use typeshade"\n', 'export {}\n');
+
 /** Every file of the fixture project, by name. */
 export const PROJECT: Readonly<Record<string, string>> = {
   'tsconfig.json': TSCONFIG,
@@ -314,6 +340,8 @@ export const PROJECT: Readonly<Record<string, string>> = {
   'uses-package.shade.ts': USES_PACKAGE,
   'references.shade.ts': REFERENCES,
   'unassigned.shade.ts': UNASSIGNED,
+  'colours.shade.ts': COLOURS,
+  'plain-colours.ts': COLOURS_WITHOUT_DIRECTIVE,
   'node_modules/shade-lib/package.json': PACKAGE_JSON,
   'node_modules/shade-lib/src/index.shade.ts': PACKAGE_SHADER,
   'node_modules/shade-lib/dist/index.js': 'export const triple = (x) => x * 3\n',
