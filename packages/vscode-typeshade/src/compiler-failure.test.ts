@@ -6,7 +6,7 @@ import { PreviewModel } from './model.js';
 // read while the extension activates, so a throw there costs every command and the status bar.
 vi.mock('./compiler.js', async (original) => {
   const blocked = (): never => {
-    throw new Error('spawnSync tsc.exe UNKNOWN');
+    throw new Error('the system did not start it (UNKNOWN)');
   };
   const service = new Proxy(
     {},
@@ -32,9 +32,13 @@ describe('the extension when the compiler does not run', () => {
     model.setDocument(URI, SOURCE, 1);
     expect(model.entries(URI)).toEqual([]);
     expect(model.module(URI)).toBeUndefined();
-    expect(model.output(URI, 'wgsl')).toBeUndefined();
-    expect(model.output(URI, 'reflection')).toMatchObject({ text: '' });
-    expect(logged.mock.calls.flat().join()).toContain('spawnSync tsc.exe UNKNOWN');
+    // An error and not an empty success, so the panel keeps the last output that compiled.
+    for (const tab of ['wgsl', 'reflection'] as const) {
+      const output = model.output(URI, tab);
+      expect(output).toMatchObject({ text: '' });
+      expect(output?.diagnostics).toMatchObject([{ severity: 'error', code: 'TS8081' }]);
+    }
+    expect(logged.mock.calls.flat().join()).toContain('the system did not start it (UNKNOWN)');
   });
   it('says so in the Canvas tab', () => {
     const message = buildCanvas({
@@ -42,6 +46,6 @@ describe('the extension when the compiler does not run', () => {
       passes: [],
       readDocument: () => undefined,
     });
-    expect(JSON.stringify(message)).toContain('a.shade.ts cannot be compiled: spawnSync tsc.exe');
+    expect(JSON.stringify(message)).toContain('a.shade.ts cannot be compiled: the system did not');
   });
 });

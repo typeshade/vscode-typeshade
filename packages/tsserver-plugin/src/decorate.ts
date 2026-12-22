@@ -166,7 +166,8 @@ export function decorate(
           if (compiler.state() === 'failed') refresh();
           else compiler.start(refresh, log);
         }),
-      unchecked: options.unchecked,
+      unchecked: (reason) => options.unchecked?.(reason) ?? reason,
+      again: () => refresh(),
       lost: (request, error) => {
         const reason = error instanceof Error ? (error.stack ?? error.message) : String(error);
         log(`[typeshade] the compiler failed during ${request}: ${reason}`);

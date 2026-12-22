@@ -483,10 +483,12 @@ How it is wired:
   lost too, or the system refuses to run the program, it throws. The plugin then answers that request
   with nothing, or for the diagnostics with one TS8081 that names the program, and writes a line to
   the tsserver log, so plain TypeScript in the same server goes on
-  (`packages/tsserver-plugin/src/compiler-loss.ts`). After a failure that took seconds nothing in that process asks the
-  compiler for 30 s, so that not every request waits as long. The error goes when the editor asks
-  again and the program runs: at the next edit, or at the first one after the 30 s. The extension's
-  preview, entry list and Canvas ask through the same guard and log to the extension host.
+  (`packages/tsserver-plugin/src/compiler-loss.ts`). Nothing in that process then asks the
+  compiler for 5 s, because a failure can itself take seconds, and the time doubles up to 5 minutes
+  while the program goes on failing. After each pause the plugin has the editor ask again, so the
+  error goes when the program is back. A source on which the compiler itself throws gets a TS8081 of
+  its own words and no pause, since the program runs. The extension's preview, entry list and Canvas
+  ask through the same guard, log to the extension host and keep the last output that compiled.
 - **Node 20.16** is what TypeScript's client needs (`process.getBuiltinModule`), so `engines.vscode`
   is `^1.94.0`, the first VS Code that has it.
 - Both desktop bundles are esbuild with `platform: 'node'`, `format: 'cjs'`, `target: 'node20'`, and

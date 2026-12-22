@@ -136,6 +136,9 @@ export class PreviewModel {
     // The plugin's wrapper holds the file under an alias and answers in the editor's names.
     this.service = withoutCompiler(withProgramNames(createTypeshadeLanguageService(host)), {
       lost: reportFailure,
+      // The panel counts the errors and shows the last output that compiled; the words are the
+      // plugin's, in the Problems view.
+      unchecked: (reason) => reason,
     });
     this.readDocument = host?.readDocument ?? (() => undefined);
   }
@@ -188,7 +191,10 @@ export class PreviewModel {
       return this.settle(uri, tab, text, diagnostics);
     }
     const compiled = this.service.getCompiledOutput(uri, tab);
-    if (compiled === undefined) return undefined;
+    // The model holds the document, so no output means that the compiler gave no answer.
+    if (compiled === undefined) {
+      return this.settle(uri, tab, '', this.service.getDiagnostics(uri));
+    }
     return this.settle(uri, tab, compiled.text, compiled.diagnostics);
   }
 

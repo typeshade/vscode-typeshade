@@ -170,7 +170,7 @@ function buildProgram(
     () => compile(composed.text, { fileName: file.uri, readDocument }),
     (error) => console.error(`TypeShade: the compiler failed during the Canvas`, error),
   );
-  if (result === undefined) return `${label} cannot be compiled: ${compilerGuard.reason}`;
+  if (result === undefined) return `${label} cannot be compiled: ${compilerGuard.failure.reason}`;
   const errors = result.diagnostics.filter((d: TsCompilerDiagnostic) => d.category === 'error');
   const first = errors[0];
   if (first !== undefined) {

@@ -68,46 +68,104 @@ export interface CompilerLoss {
   /** The compiler has not started, or it stopped for good, and this side can start it: the web. The
    *  diagnostics then leave the TS8081 out. */
   absent?(): void;
-  /** The sentence for a shader that was not checked, from the reason. Without this member its
-   *  diagnostics are empty. */
-  unchecked?(reason: string): string;
+  /** The sentence for a shader that was not checked because the program did not run, from the
+   *  reason. */
+  unchecked(reason: string): string;
+  /** Asks for the diagnostics again, after a program that failed had time to recover. */
+  again?(): void;
   /** The compiler threw during `request`, whose answer is empty. */
   lost(request: string, error: unknown): void;
 }
 
-/** A failure that took this long waited for a program that does not start: on Windows TypeScript
- *  polls its pipe for five seconds. */
-const SLOW_MS = 1_000;
-/** How long the program is then left alone, so that not every request waits as long. */
-const PAUSE_MS = 30_000;
+/** Why nothing checked a shader. */
+export interface Failure {
+  /** The reason, as a sentence. */
+  readonly reason: string;
+  /** Whether the program did not run or was lost. Otherwise it runs, and the compiler threw on this
+   *  source. */
+  readonly program: boolean;
+}
+
+/** What TypeScript's client says when its program does not start or does not answer. The first two
+ *  are this build's own words (`scripts/build.mjs`). */
+const NO_PROGRAM =
+  /^(the system did not start it|TypeScript \S+ is not installed|Unable to resolve @typescript|Executable not found|Refusing to load|SyncRpcChannel|Child process exited)/;
+
+function isOfProgram(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const { syscall } = error as { syscall?: unknown };
+  return (
+    // The compiler's own class is not exported; its name is what it documents.
+    error.name === 'TypeScriptProcessLost' ||
+    (typeof syscall === 'string' && syscall.startsWith('spawn')) ||
+    NO_PROGRAM.test(error.message)
+  );
+}
+
+/** The sentence for a shader the compiler threw on, while its program runs. It names no file: the
+ *  compiler reads the shaders of a project together, and one that it cannot read fails them all. */
+function thrownOn(reason: string): string {
+  return /maximum call stack/i.test(reason)
+    ? 'A shader of this project nests too deeply for the TypeShade compiler, so nothing checked ' +
+        'this file. Shorten the nesting in that shader.'
+    : 'The TypeShade compiler failed on a shader of this project, so nothing checked this file: ' +
+        `${reason} This is a mistake in the compiler. Report it at ` +
+        'https://github.com/typeshade/typeshade/issues.';
+}
+
+/** How long a program that failed is left alone, since a failure can take seconds: on Windows
+ *  TypeScript polls its pipe for five. The time doubles while it goes on failing. */
+const FIRST_PAUSE_MS = 5_000;
+const LAST_PAUSE_MS = 300_000;
 
 /** Asks the compiler, and turns a failure into a value. One process has one compiler, so all that ask
  *  it share {@link compilerGuard}: a wait that one of them met is not met again by the others. */
 export class CompilerGuard {
   private pausedUntil = 0;
-  /** Why the last question failed, as a sentence. */
-  reason = '';
+  private pause = FIRST_PAUSE_MS;
+  private readonly waiting = new Set<() => void>();
+  /** Why the last question failed. */
+  failure: Failure = { reason: '', program: false };
 
   /**
    * Asks one question.
    *
-   * @param absent - the answer when the compiler fails, or failed slowly a moment ago.
+   * @param absent - the answer when the compiler fails, or its program failed a moment ago.
    * @param use - the question.
    * @param failed - is told of a failure, and not of a question that was left out.
    * @returns the compiler's answer or `absent`.
    */
   ask<T>(absent: T, use: () => T, failed: (error: unknown) => void): T {
-    const began = Date.now();
-    if (began < this.pausedUntil) return absent;
+    if (performance.now() < this.pausedUntil) return absent;
     try {
-      return use();
+      const answer = use();
+      this.pause = FIRST_PAUSE_MS;
+      return answer;
     } catch (error) {
-      const now = Date.now();
-      if (now - began > SLOW_MS) this.pausedUntil = now + PAUSE_MS;
-      this.reason = sentence(reasonOf(error));
+      this.failure = { reason: sentence(reasonOf(error)), program: isOfProgram(error) };
+      if (this.failure.program) this.startPause();
       failed(error);
       return absent;
     }
+  }
+
+  /** Calls `again` when the pause that runs now is over, so that an editor can ask once more and an
+   *  error does not outlive its cause. */
+  afterPause(again: () => void): void {
+    if (performance.now() < this.pausedUntil) this.waiting.add(again);
+  }
+
+  private startPause(): void {
+    this.pausedUntil = performance.now() + this.pause;
+    const timer: unknown = setTimeout(() => {
+      this.pausedUntil = 0;
+      const waiting = [...this.waiting];
+      this.waiting.clear();
+      for (const again of waiting) again();
+    }, this.pause);
+    // In node a timer keeps the process alive, and a server that ends must not wait for this one.
+    (timer as { unref?(): void }).unref?.();
+    this.pause = Math.min(this.pause * 2, LAST_PAUSE_MS);
   }
 }
 
@@ -129,16 +187,18 @@ export function withoutCompiler(
 ): TypeshadeLanguageService {
   const ask = <T>(request: string, absent: T, use: () => T): T =>
     guard.ask(absent, use, (error) => loss.lost(request, error));
-  const unchecked = (uri: string, why: string): TypeshadeDiagnostic[] =>
-    loss.unchecked === undefined ? [] : [uncheckedDiagnostic(uri, loss.unchecked(why))];
+  const unchecked = (uri: string, { reason, program }: Failure): TypeshadeDiagnostic[] => {
+    if (loss.again !== undefined) guard.afterPause(loss.again);
+    return [uncheckedDiagnostic(uri, program ? loss.unchecked(reason) : thrownOn(reason))];
+  };
   const diagnosticsOf = (uri: string): readonly TypeshadeDiagnostic[] => {
     const found = ask('diagnostics', undefined, () => shade.getDiagnostics(uri));
-    if (found === undefined) return unchecked(uri, guard.reason);
+    if (found === undefined) return unchecked(uri, guard.failure);
     const absent = found.find(saysAbsent);
     if (absent === undefined) return found;
     if (loss.absent === undefined) {
       loss.lost('diagnostics', absent.message);
-      return unchecked(uri, absent.message);
+      return unchecked(uri, { reason: absent.message, program: true });
     }
     loss.absent();
     return found.filter((d) => !saysAbsent(d));

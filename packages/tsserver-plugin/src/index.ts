@@ -37,7 +37,7 @@ function unchecked(reason: string): string {
   const restart = 'then run "TypeScript: Restart TS Server".';
   // The compiler asks node for its modules this way, and starts nothing where node cannot answer.
   if (typeof process.getBuiltinModule !== 'function') {
-    return `${says} It needs Node.js 20.16 or later, and the TypeScript server runs on ${process.version}.`;
+    return `${says} It needs Node.js 20.16, 22.3 or later, and the TypeScript server runs on ${process.version}.`;
   }
   const program = nativeProgram();
   if (program === undefined) {
