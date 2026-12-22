@@ -673,7 +673,7 @@ the 2020 classifier legend, whose twelve token types are class, enum, interface,
 typeParameter, type, parameter, variable, enumMember, property, function and member
 (`typescript.js:148594`), encoded as `(type + 1) << typeOffset | modifiers` with `typeOffset`
 8 and `modifierMask` 255 (line 148590). `TypeshadeSemanticTokenType` has thirteen members
-(`src/language-service/types.ts`), so seven have no namesake: `decorator`, `builtin`,
+(`src/language-service/types.ts`), so seven have no counterpart: `decorator`, `builtin`,
 `resource`, `operator`, `number`, `string` and `keyword`. The modifier legend is narrower
 still: TypeScript's is declaration, static, async, readonly, defaultLibrary and local, so
 TypeShade's `entry` and `gpu` have nowhere to go either, while `declaration`, `readonly` and
@@ -698,10 +698,14 @@ syntax, so one name got two colors:
 
 Neither mapping is a mislabel. TypeScript's own classifier gives a decorator's name the type of
 its symbol, a function, and gives a `declare const` the type variable with the modifier readonly.
-The five types that stay dropped are literals, keywords and operators, which the grammar colors
-in one way at every place. This was measured with VS Code's TypeScript grammar and the Dark+
-theme through shiki, over the shader files of the compiler's `examples/` at `62178aa`; the
-electron suite reads the tokens in a real VS Code (§6).
+The five types that stay dropped are literals, keywords and operators, and the legend has no type
+that says what they are. This was measured with VS Code's TypeScript grammar and the Dark+ theme
+through shiki, over the shader files of the compiler's `examples/` at `62178aa`; the electron
+suite reads the tokens in a real VS Code (§6).
+
+Two differences remain, and plain TypeScript has both. The grammar gives `this`, `true` and
+`null` another color in a type than in a value. TypeScript's classifier gives no token inside an
+import clause, so an imported name keeps the grammar's color there.
 
 One implementation note, because it is invisible from the
 types: `ts.classifier.v2020` exists only at runtime (`typescript.js:152086`) and

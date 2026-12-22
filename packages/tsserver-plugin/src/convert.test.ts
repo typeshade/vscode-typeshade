@@ -144,7 +144,7 @@ describe('semantic classifications', () => {
     ]);
   });
 
-  it('drops every type that the grammar colours by itself', () => {
+  it('drops every type that the legend cannot say', () => {
     const types = ['builtin', 'operator', 'number', 'string', 'keyword'] as const;
     const encoded = toClassifications(
       context(),

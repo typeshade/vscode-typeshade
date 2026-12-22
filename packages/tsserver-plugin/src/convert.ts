@@ -57,7 +57,7 @@ const V2020_MODIFIER = { declaration: 0, readonly: 3, defaultLibrary: 4 } as con
 
 /** TypeShade's thirteen token types onto the twelve TypeScript has.
  *
- *  Two have no namesake and are mapped to what the name is in TypeScript: a `decorator` is a
+ *  Two are mapped to what the name is in TypeScript's own reading: a `decorator` is a
  *  function, and a `resource` is a variable. Dropping them gave one name two colours, because
  *  the TextMate grammar decides by syntax. It scopes `@fragment` as a variable and
  *  `@compute([8])` as a function, and a `const` at its declaration otherwise than at its uses.
@@ -65,7 +65,7 @@ const V2020_MODIFIER = { declaration: 0, readonly: 3, defaultLibrary: 4 } as con
  *  Five have no counterpart (`builtin`, `operator`, `number`, `string`, `keyword`), and the
  *  legend belongs to VS Code's built-in TypeScript extension, so it cannot be widened from
  *  here. Those tokens are DROPPED rather than mislabelled: they are literals, keywords and
- *  punctuation, which the grammar colours the same way everywhere (`docs/design.md` §3, and §8
+ *  operators, and a dropped token still gets the grammar's colour (`docs/design.md` §3, and §8
  *  item 2 for the open question). */
 const TOKEN_TYPE: Partial<Record<TypeshadeSemanticTokenType, number>> = {
   type: V2020_TOKEN_TYPE.type,
