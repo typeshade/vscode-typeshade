@@ -1263,7 +1263,7 @@ are a third job, which needs Chromium and a build of VS Code per commit (199 MB 
 1.139.1, 109 MB for 1.110.0). None is a
 required check on `main`, and `publish-extension.yml` calls all of `ci.yml`, so each holds a
 release (§7). An earlier version of this paragraph said a publish must not wait on the electron
-job; the workflow calls it. A pull request that changes only documents skips both jobs (`change scope` in
+job; the workflow calls it. A pull request that changes only documents skips all three jobs (`change scope` in
 `ci.yml`, and the README's Develop section); a release runs them.
 
 ## 7. Packaging and release
@@ -1285,7 +1285,7 @@ file and copies it, with a minimal `package.json`, into
 `packages/vscode-typeshade/node_modules/@typeshade/tsserver-plugin/` as a real directory before
 `vsce package` runs.
 
-**What the `.vsix` weighed before TypeScript 7.1.** It carried the compiler's language service
+**What the one `.vsix` weighed, before the ten and before TypeScript 7.1.** It carried the compiler's language service
 twice, and `typescript` twice with it. The plugin bundle was 10.6 MB (11,131,568 bytes) and
 the extension bundle 10.7 MB (11,178,709 bytes) as built at `7f0b482`, so the `.vsix` carried
 about 21 MB of JavaScript before compression and before anything else. At run time that was
@@ -1331,11 +1331,16 @@ publish, and the run checks both before it builds. It has four parts.
    (`TYPESHADE_EXTENSION_PATH`), or the web suite for `web`. So what the suite tests is what the
    registries receive. GitHub has no runner for `linux-armhf` and the two `alpine` targets: those
    three are packed and not tested.
-4. `publish` installs nothing but the two publishing tools, uploads those bytes and attaches them to
-   the tag's release, so a publish can be reproduced from the exact artifact that went out.
+4. `publish` installs nothing but the two publishing tools. It attaches the ten files to the tag's
+   release and then uploads the same bytes, so a publish can be reproduced from the exact artifact
+   that went out.
 
-A registry takes the packages one by one. If the upload stops half way, run the `publish` job again:
-`--skip-duplicate` skips what is already there. A `workflow_dispatch` run packs and tests and never
+If an upload stops half way, some of the ten are published. Re-run the failed `publish` job alone: a
+second attempt passes `--skip-duplicate`, which skips what is there. Never move the tag after an
+upload; bump the version. A run whose packages differ from the ones on the release stops before it
+uploads, so one version cannot hold two builds.
+
+A `workflow_dispatch` run packs and tests and never
 uploads, so the packaging can be exercised without a tag. CI runs the packaged suite on every pull
 request too, so a packaging regression is red before a release.
 
