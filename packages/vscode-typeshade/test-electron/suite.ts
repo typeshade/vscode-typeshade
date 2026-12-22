@@ -116,4 +116,69 @@ test('leaves a file without the directive alone', async () => {
 // assertions, in the host that runs the desktop's server and the one that runs the browser's.
 registerPluginCases(test);
 
+test('colours an attribute and a resource the same wherever each is written', async () => {
+  // Read through VS Code's own commands, so the legend is the built-in TypeScript extension's and
+  // not the plugin's hard-coded copy of it. It runs after the plugin cases, which wait for the
+  // server.
+  const document = await open('colours.shade.ts');
+  const text = document.getText();
+  const whole = new vscode.Range(document.positionAt(0), document.positionAt(text.length));
+  const read = async (): Promise<Map<number, string> | undefined> => {
+    const legend = await vscode.commands.executeCommand<vscode.SemanticTokensLegend | undefined>(
+      'vscode.provideDocumentRangeSemanticTokensLegend',
+      document.uri,
+      whole,
+    );
+    const tokens = await vscode.commands.executeCommand<vscode.SemanticTokens | undefined>(
+      'vscode.provideDocumentRangeSemanticTokens',
+      document.uri,
+      whole,
+    );
+    if (!legend || !tokens || tokens.data.length === 0) return undefined;
+    const found = new Map<number, string>();
+    let line = 0;
+    let character = 0;
+    for (let i = 0; i < tokens.data.length; i += 5) {
+      const [lines, characters, , type, modifiers] = tokens.data.slice(i, i + 5);
+      character = lines === 0 ? character + characters : characters;
+      line += lines;
+      const names = legend.tokenModifiers.filter((_, bit) => (modifiers & (1 << bit)) !== 0);
+      found.set(
+        document.offsetAt(new vscode.Position(line, character)),
+        [legend.tokenTypes[type], ...names].join('.'),
+      );
+    }
+    return found;
+  };
+  let found = await read();
+  for (let tries = 0; !found && tries < 60; tries++) {
+    await delay(500);
+    found = await read();
+  }
+  assert.ok(found, 'no semantic tokens arrived');
+  const tokens = found;
+  const at = (before: string, name: string): string | undefined =>
+    tokens.get(text.indexOf(before + name) + before.length);
+  assert.deepEqual(
+    [
+      at('@', 'fragment'),
+      at('@', 'compute'),
+      at('const ', 'cam'),
+      at('return ', 'cam'),
+      at('const ', 'data'),
+      at('  ', 'data'),
+      at('* ', 'gain'),
+    ],
+    [
+      'function',
+      'function',
+      'variable.declaration.readonly',
+      'variable.readonly',
+      'variable.declaration.readonly',
+      'variable.readonly',
+      'variable.readonly',
+    ],
+  );
+});
+
 export { run };

@@ -673,7 +673,7 @@ the 2020 classifier legend, whose twelve token types are class, enum, interface,
 typeParameter, type, parameter, variable, enumMember, property, function and member
 (`typescript.js:148594`), encoded as `(type + 1) << typeOffset | modifiers` with `typeOffset`
 8 and `modifierMask` 255 (line 148590). `TypeshadeSemanticTokenType` has thirteen members
-(`src/language-service/types.ts`), so seven have no counterpart: `decorator`, `builtin`,
+(`src/language-service/types.ts`), so seven have no namesake: `decorator`, `builtin`,
 `resource`, `operator`, `number`, `string` and `keyword`. The modifier legend is narrower
 still: TypeScript's is declaration, static, async, readonly, defaultLibrary and local, so
 TypeShade's `entry` and `gpu` have nowhere to go either, while `declaration`, `readonly` and
@@ -681,9 +681,29 @@ TypeShade's `entry` and `gpu` have nowhere to go either, while `declaration`, `r
 an extension cannot widen it.
 
 **Decision: map what maps (`type` and `struct` to type, `function` to function, `parameter` to
-parameter, `variable` to variable, `property` to property), drop what does not rather than
-mislabel it, and leave the richer token set to §8 item 2.** A dropped token is not an unpainted
-token: TextMate still colors it. One implementation note, because it is invisible from the
+parameter, `variable` to variable, `property` to property), map `decorator` to function and
+`resource` to variable, drop the other five rather than mislabel them, and leave the richer
+token set to §8 item 2.** A dropped token is not an unpainted token: TextMate still colors it.
+
+**Why `decorator` and `resource` are mapped (2026-12-22).** The first form of this decision
+dropped them too. A dropped token takes the color of the TextMate grammar, and the grammar reads
+syntax, so one name got two colors:
+
+| Name in a shader                       | Dropped: the grammar's color (Dark+) | Mapped             |
+| -------------------------------------- | ------------------------------------ | ------------------ |
+| `@fragment`, `@vertex`                 | a variable's                         | function           |
+| `@compute([8, 8, 1])`                  | a function's                         | function           |
+| `cam` in `declare const cam: uniform…` | a constant's                         | variable, readonly |
+| `cam` in `cam.pos`                     | a variable's                         | variable, readonly |
+
+Neither mapping is a mislabel. TypeScript's own classifier gives a decorator's name the type of
+its symbol, a function, and gives a `declare const` the type variable with the modifier readonly.
+The five types that stay dropped are literals, keywords and operators, which the grammar colors
+in one way at every place. This was measured with VS Code's TypeScript grammar and the Dark+
+theme through shiki, over the shader files of the compiler's `examples/` at `62178aa`; the
+electron suite reads the tokens in a real VS Code (§6).
+
+One implementation note, because it is invisible from the
 types: `ts.classifier.v2020` exists only at runtime (`typescript.js:152086`) and
 `typescript.d.ts` declares no `classifier` namespace, so the plugin hard-codes the twelve
 indices and the two encoding constants rather than importing them, with this paragraph's line
@@ -1092,24 +1112,25 @@ The last two files are fixtures for specific holes: the 500-line file is the
 only size at which `getRegionSemanticDiagnostics` fires (§3), and the config-less workspace is
 the inferred-project path most people meet first (§4). The assertions:
 
-| Assertion                                                                                                  | Why it is the one worth making                                                                                                                              |
-| ---------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| On a clean directive file, zero diagnostics                                                                | The six examples measured 58 false errors without the plugin                                                                                                |
-| On a clean directive file, an unhelped server reports the false-positive classes and this one reports none | Replacement, not merging, stated as the contrast it is                                                                                                      |
-| On a directive file with a type error, the expected `TS8xxx` code with `source: 'typeshade'`               | The mapping of §3, end to end                                                                                                                               |
-| An import between two shaders resolves, call and all; an import of a plain module is one TS8072            | §1.7's `readDocument` rule and the compiler's one program (proposal 0022), and the one place a cross-file answer can be checked                             |
-| `quickinfo` on `vec4(...)` is not `any`                                                                    | The probe measured `any` today, which is the user-visible symptom                                                                                           |
-| `completionInfo` after `@` offers the attribute list, and inside `builtin<"` the builtin ids               | The context completions are the service's own and must survive the mapping                                                                                  |
-| A whole session's events on non-directive files are identical with and without the plugin                  | §1.5, and the only test that can prove a pass-through has no mapping layer in it                                                                            |
-| A syntax error is reported once                                                                            | The deduplication of §3                                                                                                                                     |
-| `references` on a shader symbol answers from the TypeShade program                                         | tsserver calls `findReferences`, not `getReferencesAtPosition`; decorating only the latter fails silently (§3)                                              |
-| A 500-line directive file answers a RANGED `geterr` with an empty `regionSemanticDiag`                     | `getRegionSemanticDiagnostics` is undeclared in `typescript.d.ts`, fires only past that threshold, and is reached only by a `geterr` carrying `ranges` (§3) |
-| In a workspace with no `tsconfig.json`, a directive file still reports zero diagnostics                    | The inferred-project path, which `enableGlobalPlugins` covers (§4)                                                                                          |
-| Deleting the directive brings TypeScript's own errors back, and the document set shrinks                   | The transition §1.1 closes with `closeDocument`; nothing else would catch a leak here                                                                       |
-| A hover whose text has a fenced block and prose splits into `displayParts` and `documentation`             | The seventh conversion of §3, which VS Code renders wrongly if the split is wrong                                                                           |
-| `quickinfo` on a function that writes the caller's object says so                                          | The compiler's hover of change 0142 must survive the conversion; the editor's TypeScript sees the parameter as its plain type                               |
-| A read before an assignment is `typeshade(8075)` once                                                      | The compiler's change 0043 replaced TypeScript's TS2454                                                                                                     |
-| The tsserver log contains no plugin exception                                                              | A plugin that throws degrades the whole project's TypeScript, silently                                                                                      |
+| Assertion                                                                                                                                                                                       | Why it is the one worth making                                                                                                                              |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| On a clean directive file, zero diagnostics                                                                                                                                                     | The six examples measured 58 false errors without the plugin                                                                                                |
+| On a clean directive file, an unhelped server reports the false-positive classes and this one reports none                                                                                      | Replacement, not merging, stated as the contrast it is                                                                                                      |
+| On a directive file with a type error, the expected `TS8xxx` code with `source: 'typeshade'`                                                                                                    | The mapping of §3, end to end                                                                                                                               |
+| An import between two shaders resolves, call and all; an import of a plain module is one TS8072                                                                                                 | §1.7's `readDocument` rule and the compiler's one program (proposal 0022), and the one place a cross-file answer can be checked                             |
+| `quickinfo` on `vec4(...)` is not `any`                                                                                                                                                         | The probe measured `any` today, which is the user-visible symptom                                                                                           |
+| `completionInfo` after `@` offers the attribute list, and inside `builtin<"` the builtin ids                                                                                                    | The context completions are the service's own and must survive the mapping                                                                                  |
+| A whole session's events on non-directive files are identical with and without the plugin                                                                                                       | §1.5, and the only test that can prove a pass-through has no mapping layer in it                                                                            |
+| A syntax error is reported once                                                                                                                                                                 | The deduplication of §3                                                                                                                                     |
+| `references` on a shader symbol answers from the TypeShade program                                                                                                                              | tsserver calls `findReferences`, not `getReferencesAtPosition`; decorating only the latter fails silently (§3)                                              |
+| A 500-line directive file answers a RANGED `geterr` with an empty `regionSemanticDiag`                                                                                                          | `getRegionSemanticDiagnostics` is undeclared in `typescript.d.ts`, fires only past that threshold, and is reached only by a `geterr` carrying `ranges` (§3) |
+| In a workspace with no `tsconfig.json`, a directive file still reports zero diagnostics                                                                                                         | The inferred-project path, which `enableGlobalPlugins` covers (§4)                                                                                          |
+| Deleting the directive brings TypeScript's own errors back, and the document set shrinks                                                                                                        | The transition §1.1 closes with `closeDocument`; nothing else would catch a leak here                                                                       |
+| A hover whose text has a fenced block and prose splits into `displayParts` and `documentation`                                                                                                  | The seventh conversion of §3, which VS Code renders wrongly if the split is wrong                                                                           |
+| `quickinfo` on a function that writes the caller's object says so                                                                                                                               | The compiler's hover of change 0142 must survive the conversion; the editor's TypeScript sees the parameter as its plain type                               |
+| A read before an assignment is `typeshade(8075)` once                                                                                                                                           | The compiler's change 0043 replaced TypeScript's TS2454                                                                                                     |
+| `encodedSemanticClassifications-full` gives `@fragment` and `@compute(…)` one type, and a resource one type at its declaration and its uses; a plain file gets the same spans as with no plugin | The grammar colors these names by syntax, so a dropped token gives one name two colors (§3)                                                                 |
+| The tsserver log contains no plugin exception                                                                                                                                                   | A plugin that throws degrades the whole project's TypeScript, silently                                                                                      |
 
 The harness lives in `packages/tsserver-plugin/src/` beside the code, as vitest tests, with the
 30 second timeout the root config already sets for exactly this reason.
@@ -1128,7 +1149,7 @@ TypeScript 6.0.3 where this repository pins 5.6.3, threw on the first `navtree` 
 left the window with no diagnostics at all; §2 has the cause. **A suite that only asserted "a
 shader reports nothing" would have called that a pass**, which is why the first assertion about
 a shader is preceded by one about a plain `.ts` file with a real type error: TS2322 has to
-arrive before silence on a shader means anything. The suite is eight cases and uses no test
+arrive before silence on a shader means anything. The suite is nine cases and uses no test
 framework, because the runner's contract is a module exporting `run()` and `node:assert` covers
 the rest.
 
@@ -1384,10 +1405,9 @@ Each with the answer this document would take, in the shape `docs/debugging.md` 
    snippet entries TypeScript would add?** _Suggested: yes, entirely._ A merged list is a list
    where `Promise` and `document` are offered inside a shader. The TypeShade service's own
    completions already include keywords (`docs/language-service-api.md` §5).
-2. **The semantic token legend is VS Code's, and seven of TypeShade's thirteen token types
-   have no place in it (`decorator`, `builtin`, `resource`, `operator`, `number`, `string`,
-   `keyword`), nor do the `entry` and `gpu` modifiers (§3).** _Suggested: drop those tokens for
-   now, and revisit with a measurement of what the editor actually looks like, not with a second
+2. **The semantic token legend is VS Code's, and five of TypeShade's thirteen token types
+   have no place in it (`builtin`, `operator`, `number`, `string`, `keyword`), nor do the
+   `entry` and `gpu` modifiers (§3).** _Suggested: drop those tokens for now, and revisit with a measurement of what the editor actually looks like, not with a second
    token provider._ Two providers on one document is a coin flip about which one paints.
 3. **A `"use typeshade"` file that imports a plain `.ts` file reports "Cannot find module"
    (§1.7).** _Answered by the compiler's `TS8072` (proposal 0022)_: every import the compiler

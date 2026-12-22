@@ -6,6 +6,8 @@ import {
   BUILTIN,
   CLEAN,
   CLEAN_WITHOUT_DIRECTIVE,
+  COLOURS,
+  COLOURS_WITHOUT_DIRECTIVE,
   F64,
   HOST_IMPORT_PROJECT,
   INFERRED_PROJECT,
@@ -64,6 +66,17 @@ function find(text: string, line: number, needle: string): { line: number; offse
   const character = text.split('\n')[line].indexOf(needle);
   expect(character, `${needle} on line ${line}`).toBeGreaterThanOrEqual(0);
   return Harness.at(line, character);
+}
+
+/** The 2020 semantic classifications VS Code asks for, over the whole of `text`. */
+async function classify(server: Harness, name: string, text: string): Promise<number[]> {
+  const body = await server.request<{ spans: number[] }>('encodedSemanticClassifications-full', {
+    file: server.file(name),
+    start: 0,
+    length: text.length,
+    format: '2020',
+  });
+  return body?.spans ?? [];
 }
 
 describe('the plugin, in a real tsserver', () => {
@@ -305,6 +318,30 @@ describe('the plugin, in a real tsserver', () => {
     });
     expect(bare.kind).toBe('regionSemanticDiag');
     expect(bare.diagnostics.length).toBeGreaterThan(0);
+  });
+
+  it('gives an attribute one colour and a resource one colour, wherever each is written', async () => {
+    server.open('colours.shade.ts');
+    const spans = await classify(server, 'colours.shade.ts', COLOURS);
+    // The type, then the modifiers `declaration` (bit 0) and `readonly` (bit 3).
+    const at = (before: string, name: string): [number, number] | undefined => {
+      const start = COLOURS.indexOf(before + name) + before.length;
+      const index = spans.findIndex((value, i) => i % 3 === 0 && value === start);
+      if (index < 0) return undefined;
+      expect(spans[index + 1]).toBe(name.length);
+      return [(spans[index + 2] >> 8) - 1, spans[index + 2] & 0xff];
+    };
+    const fn = 10;
+    const variable = 7;
+    expect(at('@', 'fragment')).toEqual([fn, 0]);
+    expect(at('@', 'compute')).toEqual([fn, 0]);
+    expect(at('const ', 'cam')).toEqual([variable, 0b1001]);
+    expect(at('return ', 'cam')).toEqual([variable, 0b1000]);
+    expect(at('const ', 'data')).toEqual([variable, 0b1001]);
+    expect(at('  ', 'data')).toEqual([variable, 0b1000]);
+    // Neighbours: a local constant, and the id string that the grammar colours.
+    expect(at('* ', 'gain')).toEqual([variable, 0b1000]);
+    expect(at('builtin<"', 'global_invocation_id')).toBeUndefined();
   });
 
   it('writes no TypeScript into a shader through the code-action family', async () => {
@@ -677,6 +714,10 @@ describe('a file without the directive', () => {
             scope: { type: 'file', args: { file: server.file('host.ts') } },
           }),
         );
+        server.open('plain-colours.ts');
+        const spans = await classify(server, 'plain-colours.ts', COLOURS_WITHOUT_DIRECTIVE);
+        expect(spans.length).toBeGreaterThan(0);
+        results.push(spans);
         const answers = JSON.stringify(results).split(server.file('')).join('<dir>/');
         return `${answers}\n${server.comparableEvents()}`;
       };
