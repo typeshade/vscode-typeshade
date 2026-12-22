@@ -96,6 +96,19 @@ first). The browser comes from `npx playwright install chromium`. CI sets
 in the `web` job, which runs one cell per VS Code build and per isolation setting
 (`docs/design.md` §6).
 
+To install the extension from a checkout, build it and pack it with `--local`:
+
+```bash
+npm run build
+node scripts/package-extension.mjs --local   # prints the path of the .vsix
+code --install-extension out/vscode-typeshade-<version>.vsix
+```
+
+Then run "Developer: Reload Window". `--local` puts the time in the version, such as
+`0.3.20261222044100`. A package of the version that is already installed fails with `EPERM` on
+Windows while a VS Code window is open, and a new version installs beside it. That version is above
+every release of the same minor, so uninstall the extension before you go back to the Marketplace.
+
 Neither the electron job nor the `web` job is a required check on `main`, but
 [`publish-extension.yml`](./.github/workflows/publish-extension.yml) calls all of `ci.yml`, so a
 red run of either one holds a release.
