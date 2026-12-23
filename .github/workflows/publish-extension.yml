@@ -154,8 +154,18 @@ jobs:
         with:
           name: vsix
           path: vsix
-      - run: unzip -q vsix/vscode-typeshade-${{ matrix.target }}-*.vsix -d unpacked
-        shell: bash
+      # Git Bash on a Windows runner has no `unzip`. The `tar` of Windows itself reads a zip.
+      - if: runner.os != 'Windows'
+        run: unzip -q vsix/vscode-typeshade-${{ matrix.target }}-*.vsix -d unpacked
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $vsix = @(Get-Item vsix/vscode-typeshade-${{ matrix.target }}-*.vsix)
+          if ($vsix.Count -ne 1) { throw "expected one package, found $($vsix.Count)" }
+          New-Item -ItemType Directory unpacked | Out-Null
+          & "$env:SystemRoot\System32\tar.exe" -xf $vsix[0].FullName -C unpacked
+          if ($LASTEXITCODE -ne 0) { throw "tar exited with $LASTEXITCODE" }
       - if: runner.os == 'Linux' && matrix.target != 'web'
         run: xvfb-run -a node packages/vscode-typeshade/dist/test-electron/main.js
       - if: runner.os != 'Linux'
