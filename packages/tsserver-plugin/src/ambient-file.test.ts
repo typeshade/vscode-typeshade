@@ -28,7 +28,8 @@ async function withServer(
   }
 }
 
-/** Opens `file`, which may lie outside the fixture, and expects no diagnostic of any kind. Returns the config file of the project tsserver put it in. */
+/** Opens `file`, which may lie outside the fixture, and expects no diagnostic of any kind and no
+ *  TypeShade service. Returns the config file of the project tsserver put it in. */
 async function opensClean(server: Harness, file: string): Promise<string> {
   server.open(file, readFileSync(file, 'utf8'));
   expect(await server.diagnostics(file)).toEqual({
@@ -41,12 +42,12 @@ async function opensClean(server: Harness, file: string): Promise<string> {
     needFileNameList: false,
   });
   expect(server.log()).toContain('[typeshade] plugin loaded');
-  expect(server.log()).not.toContain('decoration failed');
+  expect(server.log()).not.toContain('[typeshade] TypeShade service created');
   return info?.configFileName ?? '';
 }
 
 describe('the ambient library file, opened in a real tsserver (compiler change 0201)', () => {
-  it('shows no diagnostic beside its tsconfig.json', async () => {
+  it('shows no diagnostic beside its tsconfig.json, and builds no TypeShade service', async () => {
     await withServer({}, async (server) => {
       expect(await opensClean(server, AMBIENT_LIB)).toBe(
         join(dirname(AMBIENT_LIB), 'tsconfig.json'),
