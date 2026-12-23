@@ -82,6 +82,13 @@ cd vscode-typeshade && npm install && npm run build
 # the server is now packages/mcp-server/dist/index.js
 ```
 
+## Which compiler it carries
+
+Each version bundles one build of the compiler, and it checks a shader as that build does. An older
+version refuses newer syntax. `npx -y @typeshade/mcp --help` prints the version and commit of the
+compiler, and the server reports them in the `description` of its server info. When the compiler
+of your project is newer, look for a newer `@typeshade/mcp`.
+
 ## Which files it reads
 
 Only files under its roots, after following symbolic links. The roots are, in order of

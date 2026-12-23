@@ -25,7 +25,8 @@ export interface ServerOptions {
   readonly cwd: string;
   /** This server's version, reported in the handshake. */
   readonly version: string;
-  /** The compiler the server was built with, as `version (commit)`, reported to the model so it
+  /** The compiler the server was built with, as `version (commit)`. The server info reports it to
+   *  a person, who can then see an old one, and the instructions report it to the model, so it
    *  knows which language it is being told about. */
   readonly compiler: string;
 }
@@ -92,7 +93,11 @@ export function createServer(options: ServerOptions): McpServer {
   const workspace = new Workspace(explicit ? options.roots : [options.cwd]);
   const tools = new TypeshadeTools(workspace);
   const server = new McpServer(
-    { name: 'typeshade', version: options.version },
+    {
+      name: 'typeshade',
+      version: options.version,
+      description: `Bundles the TypeShade compiler ${options.compiler}.`,
+    },
     { instructions: instructionsFor(options.compiler) },
   );
   const ready = explicit ? Promise.resolve() : followClientRoots(server, workspace);
