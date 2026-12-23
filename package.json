@@ -2,7 +2,7 @@
   "name": "typeshade-editor",
   "version": "0.0.0",
   "private": true,
-  "description": "Editor and agent support for TypeShade: a TypeScript server plugin, a VS Code extension and an MCP server.",
+  "description": "Editor and agent support for TypeShade: a TypeScript server plugin and a VS Code extension.",
   "license": "Apache-2.0",
   "author": "Seungup Noh",
   "homepage": "https://typeshade.dev",
@@ -21,7 +21,7 @@
   ],
   "scripts": {
     "build": "node scripts/build.mjs",
-    "typecheck": "node node_modules/typescript-7/bin/tsc -p packages/tsserver-plugin && node node_modules/typescript-7/bin/tsc -p packages/vscode-typeshade && node node_modules/typescript-7/bin/tsc -p packages/mcp-server && node node_modules/typescript-7/bin/tsc -p tsconfig.tests.json",
+    "typecheck": "node node_modules/typescript-7/bin/tsc -p packages/tsserver-plugin && node node_modules/typescript-7/bin/tsc -p packages/vscode-typeshade && node node_modules/typescript-7/bin/tsc -p tsconfig.tests.json",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

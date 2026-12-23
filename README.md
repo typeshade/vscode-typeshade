@@ -1,54 +1,51 @@
 # TypeShade for editors
 
-Editor and agent support for [TypeShade](https://github.com/typeshade/typeshade), the TypeScript
+Editor support for [TypeShade](https://github.com/typeshade/typeshade), the TypeScript
 shader language whose files start with the `"use typeshade"` directive and compile to WGSL and
 GLSL ES 3.00.
 
-This repository holds three packages and a Claude Code plugin:
+This repository holds two packages, and the marketplace file of the TypeShade Claude Code plugin:
 
-| Package                                                    | What it is                                                                                                                                                                                                                                                                                                                                       |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`packages/tsserver-plugin`](./packages/tsserver-plugin)   | `@typeshade/tsserver-plugin`, a TypeScript server plugin. Every editor that runs tsserver (VS Code, Cursor, WebStorm, Neovim) gets TypeShade diagnostics, hover, completions, signature help, definitions, references and rename for `"use typeshade"` files, with no separate language server.                                                  |
-| [`packages/vscode-typeshade`](./packages/vscode-typeshade) | The VS Code extension. It activates the plugin and adds what tsserver cannot carry: a WGSL and GLSL preview panel with a Canvas that draws the shader, commands, and a debug adapter for stepping a shader on the CPU.                                                                                                                           |
-| [`packages/mcp-server`](./packages/mcp-server)             | `@typeshade/mcp`, a Model Context Protocol server. Coding agents (Claude Code, Codex, Cursor, VS Code agent mode, Gemini CLI) get the same diagnostics as the editor, the emitted WGSL and GLSL, types and navigation, the vocabulary, which corrects a name from another shading language (`lerp` → `mix`), and a CPU run of a shader function. |
-| [`plugins/typeshade`](./plugins/typeshade)                 | A Claude Code plugin, installable from this repository as a marketplace: a skill that teaches the language, with every example compiled in CI, and the MCP server.                                                                                                                                                                               |
+| Package                                                    | What it is                                                                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`packages/tsserver-plugin`](./packages/tsserver-plugin)   | `@typeshade/tsserver-plugin`, a TypeScript server plugin. Every editor that runs tsserver (VS Code, Cursor, WebStorm, Neovim) gets TypeShade diagnostics, hover, completions, signature help, definitions, references and rename for `"use typeshade"` files, with no separate language server. |
+| [`packages/vscode-typeshade`](./packages/vscode-typeshade) | The VS Code extension. It activates the plugin and adds what tsserver cannot carry: a WGSL and GLSL preview panel with a Canvas that draws the shader, commands, and a debug adapter for stepping a shader on the CPU.                                                                          |
 
 ## Status
 
 Early. The VS Code extension is on the Visual Studio Marketplace and Open VSX.
 Its [changelog](./packages/vscode-typeshade/CHANGELOG.md) records each version, published by pushing its tag `extension-v<version>` ([`docs/design.md`](./docs/design.md)
-§7). `@typeshade/mcp` 0.2.0 is on npm, published by pushing its tag
-([`docs/agents.md`](./docs/agents.md) §6). The TypeScript server plugin is not published on its
+§7). The TypeScript server plugin is not published on its
 own: the extension carries it, and a package for other editors waits for the compiler itself to
 be on npm. The plan, the architecture and the decisions behind them are in
-[`docs/design.md`](./docs/design.md) for the editor and [`docs/agents.md`](./docs/agents.md) for
-coding agents.
+[`docs/design.md`](./docs/design.md).
 
 | Piece                            | State                                                |
 | -------------------------------- | ---------------------------------------------------- |
 | Workspace, CI, conventions       | done                                                 |
 | Design document                  | done, [`docs/design.md`](./docs/design.md)           |
 | TypeScript server plugin         | done, tested against a real tsserver                 |
-| MCP server (`@typeshade/mcp`)    | done, tested over stdio with the official MCP client |
-| Skill and Claude Code plugin     | done; the server entry runs the npm package          |
 | VS Code extension and preview    | done, tested in a real VS Code                       |
 | Debug adapter (`typeshade` type) | after the compiler's stepping engine lands           |
 | Marketplace publish workflow     | done; publishes tags matching `extension-v<version>` |
 
 ## Use with a coding agent
 
-In Claude Code, the plugin brings the skill and the server together:
+The MCP server (`@typeshade/mcp`), the agent skill and the Claude Code plugin live in
+[`typeshade/typeshade`](https://github.com/typeshade/typeshade/tree/main/packages/mcp) since
+compiler change 0212. Its [README](https://github.com/typeshade/typeshade/blob/main/packages/mcp/README.md)
+shows how Claude Code, Codex, Cursor, Gemini CLI and VS Code start the server.
+
+In Claude Code, this repository is still the marketplace of the plugin, so the install commands do
+not change:
 
 ```text
 /plugin marketplace add typeshade/vscode-typeshade
 /plugin install typeshade@typeshade
 ```
 
-Both work at once: the server entry runs `npx -y @typeshade/mcp`, so nothing needs building.
-Codex, Cursor, Gemini CLI and VS Code start the same package, as
-[`packages/mcp-server/README.md`](./packages/mcp-server/README.md) shows. The skill's directory,
-[`plugins/typeshade/skills/typeshade`](./plugins/typeshade/skills/typeshade), is in the portable
-Agent Skills format, so it can also be copied into Codex, Cursor or Gemini CLI as it is.
+The entry in [`.claude-plugin/marketplace.json`](./.claude-plugin/marketplace.json) takes the
+plugin from a commit of this repository that holds it, so it matches `@typeshade/mcp` 0.2.0.
 
 ## Develop
 
@@ -117,8 +114,8 @@ macOS packages are tested by the release workflow only. None of the electron, `d
 [`publish-extension.yml`](./.github/workflows/publish-extension.yml) calls all of `ci.yml`, so a
 red run of any of them holds a release.
 
-A pull request that changes only documents (`.md` files outside `packages/` and `plugins/`,
-whose Markdown ships in a package) skips all three: they test the packaged extension and read no
+A pull request that changes only documents (`.md` files outside `packages/`, whose Markdown
+ships in a package) skips all three: they test the packaged extension and read no
 document. The `change scope` job decides from the diff. The required checks still run, because
 the prose check, the tests and the compiler-bump job read documents.
 

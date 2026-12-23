@@ -14,11 +14,12 @@ import type ts from 'typescript';
 import {
   AMBIENT_LIB_FILE_TEXT,
   createTypeshadeLanguageService,
+  DocumentSync,
+  type SyncHost,
   type TypeshadeLanguageService,
   type TypeshadeLanguageServiceHost,
 } from './compiler.js';
 import { uncheckedDiagnostic, withoutCompiler } from './compiler-loss.js';
-import { DocumentSync, type SyncHost } from './documents.js';
 import { isTypeshadeFile, textHasDirective } from './directive.js';
 import { withProgramNames } from './program-names.js';
 import {

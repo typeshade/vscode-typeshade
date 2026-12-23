@@ -1,6 +1,6 @@
 # Compiler changes this repository has handled
 
-A change to the compiler that alters what these packages, the skill or the docs describe is
+A change to the compiler that alters what these packages or the docs describe is
 agreed first as a proposal in the compiler's `changes/` directory (the compiler's
 `changes/README.md` explains the process). Each proposal lists, under `downstream`, the work it
 will owe this repository.
@@ -297,3 +297,19 @@ id first, then the pull request that did the work.
 
 This adoption updates the compiler source pin and documentation. Publishing extension or npm
 packages is a separate release; this record does not claim publication.
+
+- 0204: the command is `typeshade`: the host-view fixtures of the plugin write its first line. The
+  MCP server's comments and the skill left this repository with 0212, and at `6522b690` the skill
+  names the `typeshade` command. Handled in the pull request of D8 step 3 of 0212.
+- 0205: the skill's project-setup reference names the agent section and `tshc init`. The skill left
+  this repository with 0212, and at `6522b690` it does not name them: work for
+  `typeshade/typeshade`. No work here.
+- 0207: the skill's language reference and the loop counter. The skill left this repository with
+  0212, and at `6522b690` it has no sentence that says a counter needs `f32(i)`. No work here.
+- 0212: the MCP server, the skill, the plugin and `docs/agents.md` left this repository, and the
+  plugin imports `DocumentSync` and `SyncHost` from the pin. The marketplace file stays and points
+  at the last commit that holds the plugin. Handled in the pull request of D8 step 3.
+- 0210: one layout file for a shared bind group. No code: the pinned language service brings the
+  `TS8023` text and the hover of `group<G, T>`. The skill's text on resources was to gain the
+  layout file. The skill left this repository with 0212, and at `6522b690` it does not describe
+  it: work for `typeshade/typeshade`.

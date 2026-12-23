@@ -7,10 +7,9 @@
 # The design document the pin procedure and the mapped surface are written in.
 /docs/               @Seungup
 
-# The pinned compiler, the agent plugin and skill, and the automation.
+# The pinned compiler, the plugin marketplace entry, and the automation.
 /vendor/             @Seungup
 /compiler-changes.md @Seungup
-/plugins/            @Seungup
 /.claude-plugin/     @Seungup
 /scripts/            @Seungup
 /.github/            @Seungup

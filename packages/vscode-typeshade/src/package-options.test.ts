@@ -73,9 +73,8 @@ describe("TypeScript's native program for a target", () => {
       expect(native?.version, target).toBe(version);
       expect(native.integrity, target).toMatch(/^sha512-/);
     }
-    // `@typeshade/mcp` asks the same one, and so does the wasm build of the web package.
+    // The wasm build of the web package asks the same one.
     expect(lock.packages['node_modules/@typescript/typescript-wasip1-wasm'].version).toBe(version);
-    expect(lock.packages['packages/mcp-server/node_modules/typescript'].version).toBe(version);
   });
 
   it("takes npm's name for it", () => {

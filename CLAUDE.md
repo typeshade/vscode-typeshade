@@ -1,8 +1,9 @@
 # Working in this repository with Claude Code
 
-Read `README.md` for the checks and the conventions, `docs/design.md` for the editor packages
-and `docs/agents.md` for the MCP server, the skill and the plugin. This file adds what keeps
-this repository true to the compiler it wraps.
+Read `README.md` for the checks and the conventions, and `docs/design.md` for the editor
+packages. The MCP server, the skill and the plugin live in `typeshade/typeshade` (compiler change
+0212); this repository keeps their marketplace file. This file adds what keeps this repository
+true to the compiler it wraps.
 
 ## The language of the conversation
 
@@ -53,7 +54,7 @@ local conventions, and they claim no compliance or certification.
 - Verification and audit. Support a claim of completion with the checks that actually ran:
   the command or check, the date, the configuration (commit, pin, tool versions) and the
   result. Functional verification (`npm run check`, the extension in a host) and the document
-  audit (`docs/`, the references and the skill match the pinned compiler) are separate. One
+  audit (`docs/` matches the pinned compiler) are separate. One
   does not replace the other. Report a check that did not run as not run.
 - Deviations. Record each difference between the request and the delivered work on the pull
   request, with its disposition: closed, accepted by the owner, or open.

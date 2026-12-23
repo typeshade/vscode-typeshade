@@ -1,7 +1,10 @@
 # TypeShade in the editor: architecture and decisions
 
-Status: **proposal** for review. The pinned compiler is the commit of `vendor/typeshade`, past TypeScript 7.1 since #79 and at `20489de` for compiler change 0201, which changes what go to
-definition opens (§3, §3.1) and no row of §3; before that it was `7f4317a9`
+Status: **proposal** for review. The pinned compiler is the commit of `vendor/typeshade`, past
+TypeScript 7.1 since #79 and at `6522b690` since compiler change 0212, which moves `DocumentSync`
+into the compiler and changes no row of §3. Before that it was at `20489de` for compiler change
+0201, which changes what go to definition opens (§3, §3.1) and no row of §3, and before that at
+`7f4317a9`
 (2026-12-21, 07:04 UTC). The move from `3e1e8420` (2026-10-27 UTC) changes one row of §3:
 `getDefinitionAndBoundSpan` answers a built-in name with its declaration in
 `lib.typeshade.d.ts`, which the plugin writes and names through the host field `ambientLibUri`
@@ -18,12 +21,11 @@ from `a2240e0` to `ef049e4` renames the package from `@xgis/shader-dsl` to `type
 mapping in §3 stands as written. The moves from `ef049e4` to `eb0dde6` and on to `7f0b482` remove nothing this
 repository names and change no mapping, and so does the move on to `c9dc8c0`, which adds
 `typeshade check` as a function (`checkOpenDocument`) and the GLSL and HLSL names
-(`FOREIGN_NAMES`), both of which the MCP server now calls (`docs/agents.md` §3.1, §3.5). The moves
+(`FOREIGN_NAMES`). The moves
 after `c9dc8c0` record what each owed in `compiler-changes.md` and change no mapping either: at
 `41872ee` every service call in §3 type-checks and the tests pass, and `npm run check` passes at
-`7c274e2` too. The move to `45ec661` changes no row: it corrects the `out` attribute's hover text,
-which the MCP `docs` tool repeats. The move to `ee4f9ab` changes no row either: the plugin's skill
-references follow the compiler's reduction in one submission and its WebGL2 runtime tier. The move to `a29410f` changed one row: `provideInlayHints` answered the `&` of the compiler's
+`7c274e2` too. The move to `45ec661` changes no row: it corrects the `out` attribute's hover text. The move to
+`ee4f9ab` changes no row either. The move to `a29410f` changed one row: `provideInlayHints` answered the `&` of the compiler's
 change 0040, computed in the plugin. The move to `7f4317a` removed that hint with `@inout` and
 `@out` (0142), and the row answers an empty list. §1.3, §4 and §7 were re-measured at `7f0b482` with the
 plugin as it now ships, `typescript` inlined (PR 3); the figures that name `ef049e4` were measured
@@ -136,7 +138,7 @@ service's own session (`src/language-service/session/`).
 
 **Where the plugin reads a file itself.** Snapshots are not all of it. A `package.json` the
 compiler asks for, and a file tsserver has no snapshot for, are read through the sync host's
-`readFile` (`documents.ts`). On the desktop that is `info.languageServiceHost.readFile`: the
+`readFile` (the compiler's `DocumentSync`, which `typeshade/language-service` exports). On the desktop that is `info.languageServiceHost.readFile`: the
 project's own host goes to `DocumentSync` unchanged (`syncHostOf` in `decorate.ts`). On the web it
 is `info.serverHost.readFile`, because that is the reader measured to answer inside the web
 worker: it returned a mounted file's text on a cross-origin isolated page and `undefined` on one
@@ -296,8 +298,8 @@ The rule is the compiler's own: a top-level statement that is the string literal
 compiler exports it as `hasUseTypeshadeDirective(text)` (`src/compiler/ts/directive.ts`), which scans
 the text since TypeScript 7.1. The plugin applies the same rule to the file tsserver has already
 parsed, with tsserver's own TypeScript, and shares the exact string, `USE_TYPESHADE`
-(`packages/tsserver-plugin/src/directive.ts`). The extension and the MCP server have no parsed file
-and ask the compiler.
+(`packages/tsserver-plugin/src/directive.ts`). The extension has no parsed file and asks the
+compiler.
 
 `.shade.ts` is a convention for what a shader is, and a useful one: it is what the examples are
 named. It is not the rule for that, because the compiler's rule is the directive, and an
@@ -386,9 +388,8 @@ becomes a document of the TypeShade program. The shader module the package publi
 `typeshade` condition of `exports` is served as any shader is, and a package's JavaScript is not:
 an import that resolves only to `dist/index.js` is `TS8072`, `Cannot find the shader module
 "shade-noise"` with the path it looked for, where `compile()` handed the file says it does not
-begin with the directive. The extension's `shaderReader` and the MCP server, which feeds the same
-`DocumentSync`, read the same way; the tsserver test, `documents.test.ts`, `model.test.ts` and the
-MCP server's `tools.test.ts` import a fixture package.
+begin with the directive. The extension's `shaderReader` reads the same way. The tsserver test and
+`model.test.ts` import a fixture package.
 
 ### 1.8 The editor goes green while `tsc` stays red
 
@@ -1103,7 +1104,7 @@ and only an adapter needs to know which file to compile. Since compiler change 0
 holds `maxSteps`, the compiler's statement budget: a positive integer that
 `startDebugSessionFromConfig` checks with the rest of the configuration and hands to the engine
 unchanged. A run that reaches it ends with the engine's own sentence, and a configuration that
-omits it has no budget. The MCP server's `run` sets it on the same call (`docs/agents.md` §3.4).
+omits it has no budget.
 
 ```jsonc
 {
@@ -1518,10 +1519,7 @@ Each with the answer this document would take, in the shape `docs/debugging.md` 
    module out of the one program both halves of the service read (§1.7).
 4. **A standalone LSP server for editors with no tsserver plugin support (§1.2).** _Suggested:
    not now, and not never._ It is a second adapter over the same service; the plugin covers the
-   editors that matter first. `docs/agents.md` §0.2 measured the nearer route for agents: the
-   plugin loaded by `typescript-language-server` through its `initializationOptions.plugins`,
-   which gives every tsserver-based agent tool the plugin's answers, and §1 there adds the third
-   adapter this document did not foresee, an MCP server.
+   editors that matter first.
 5. **Hover on an imported entry inside a host `.ts` file reads as TypeScript sees it (§1.6).**
    _Answered by the compiler's host view (proposal 0009)_: with `moduleSuffixes`, the hover is
    the view's declaration, host types and all. A project without the setup keeps the
@@ -1611,9 +1609,7 @@ One item, the fourth, is still open and is not needed until after PR 5.
    it (§6).
 4. **Still open: how the plugin's first release authenticates to npm**, which matters only when
    it publishes, after PR 5. npm registers a trusted publisher only for a package that already
-   exists, so trusted publishing cannot come first. `@typeshade/mcp` went out first on a token
-   that bypasses two-factor authentication, and its publisher was registered after that
-   (`docs/agents.md` §6). npm stops such tokens from publishing in January 2027, so a first
+   exists, so trusted publishing cannot come first. npm stops such tokens from publishing in January 2027, so a first
    release after that needs another route, such as a maintainer publishing it by hand with 2FA.
    And trusted publishing does not authenticate this repository at all until npm fixes
    [npm/cli#9969](https://github.com/npm/cli/issues/9969).
