@@ -113,8 +113,8 @@ Then run "Developer: Reload Window". `--local` puts the time in the version, suc
 Windows while a VS Code window is open, and a new version installs beside it. That version is above
 every release of the same minor, so uninstall the extension before you go back to the Marketplace.
 
-CI also runs the electron suite on Windows and macOS, against the package for each (the `desktop`
-job). None of the electron, `desktop` and `web` jobs is a required check on `main`, but
+CI also runs the electron suite on Windows, against the package for it (the `desktop` job). The
+macOS packages are tested by the release workflow only. None of the electron, `desktop` and `web` jobs is a required check on `main`, but
 [`publish-extension.yml`](./.github/workflows/publish-extension.yml) calls all of `ci.yml`, so a
 red run of any of them holds a release.
 

@@ -1211,7 +1211,9 @@ conclusion from a real observation: `code --version` on a fresh download stalls,
 loads the extension from `extensionDevelopmentPath`, runs the suite and exits, in about 40 s
 after the one-time 327 MB download. `npm run test:electron` is the command, and CI runs it as
 its own job under `xvfb-run` on `ubuntu-latest`. The `desktop` job runs the same suite on Windows
-x64 and on macOS arm64, against the package for each (§7).
+x64, against the package for it (§7). It ran on macOS arm64 too until 2026-12-23. GitHub often had
+no such machine and cancelled the job, which held releases, so the owner took it out. The step
+`test` of `publish-extension.yml` still runs the suite on both macOS packages.
 
 That job earned its place immediately. The plugin loaded into VS Code's own tsserver, which is
 TypeScript 6.0.3 where this repository pins 5.6.3, threw on the first `navtree` request and
