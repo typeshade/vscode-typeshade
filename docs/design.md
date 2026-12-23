@@ -1,7 +1,7 @@
 # TypeShade in the editor: architecture and decisions
 
 Status: **proposal** for review. The pinned compiler is the commit of `vendor/typeshade`, past
-TypeScript 7.1 since #79 and at `ac5eba13` since compiler change 0212, which moves `DocumentSync`
+TypeScript 7.1 since #79 and at `6522b690` since compiler change 0212, which moves `DocumentSync`
 into the compiler and changes no row of §3. Before that it was at `20489de` for compiler change
 0201, which changes what go to definition opens (§3, §3.1) and no row of §3, and before that at
 `7f4317a9`
