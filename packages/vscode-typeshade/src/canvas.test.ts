@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { compile } from './compiler.js';
+import { compile, packModule } from './compiler.js';
 import {
   FRAGMENT_PRELUDE,
   buildCanvas,
@@ -208,7 +208,8 @@ describe('the message for a fragment program alone', () => {
   });
 
   it('carries the manifest the runtime loads: its schema, the WGSL and both entries', () => {
-    expect(message.main.manifest.schema).toBe(4);
+    const { module } = compile(FRAGMENT_ONLY, { fileName: 'hello.shade.ts' });
+    expect(message.main.manifest.schema).toBe(packModule(module).schema);
     expect(message.main.manifest.wgsl).toContain('@fragment');
     expect(message.main.manifest.entries.map((e) => `${e.stage} ${e.name}`)).toEqual([
       'vertex fullscreen',
