@@ -70,9 +70,8 @@ args = ["-y", "@typeshade/mcp"]
 }
 ```
 
-**From a checkout.** Versions reach npm from pushed tags `mcp-v` and the version
-([`docs/agents.md`](https://github.com/typeshade/vscode-typeshade/blob/main/docs/agents.md) §6).
-To try a change before it is released, build the repository and use
+**From a checkout.** No workflow of this repository publishes this package any more: it moves to
+[`typeshade/typeshade`](https://github.com/typeshade/typeshade). To try a change before it is released, build the repository and use
 `node /path/to/vscode-typeshade/packages/mcp-server/dist/index.js` as the command in place of
 `npx -y @typeshade/mcp`:
 

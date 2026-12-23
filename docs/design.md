@@ -1363,8 +1363,8 @@ extension has one version, and all ten packages carry it.
   package for all.
 
 **The publish workflow is `.github/workflows/publish-extension.yml`**, in the shape
-`publish-mcp.yml` set: a push of the tag `extension-v<version>` on a commit on `main` is the
-publish, and the run checks both before it builds. It has four parts.
+that `publish-mcp.yml` set (compiler change 0212 removed that file): a push of the tag
+`extension-v<version>` on a commit on `main` is the publish, and the run checks both before it builds. It has four parts.
 
 1. `verify` calls `ci.yml`, with the electron, `desktop` and `web` jobs.
 2. `pack` packs all ten on one Linux runner with `scripts/package-extension.mjs --target all`.
@@ -1483,8 +1483,7 @@ this workflow file. npm registers a publisher only for a package that already ex
 first release goes through an `NPM_ACCESS_TOKEN` secret that the workflow writes to `.npmrc`.
 And npm does not yet match the OIDC subject GitHub gives repositories created after 2026-07-15,
 this one included ([npm/cli#9969](https://github.com/npm/cli/issues/9969)), so for now the token
-publishes every release. `publish-mcp.yml` keeps it as the fallback, and its dry run says when
-trusted publishing starts to authenticate (`docs/agents.md` §6). Two more things are the kind
+publishes every release. Two more things are the kind
 that are only ever learned the expensive way. Trusted publishing needs npm 11.5.1 or newer, so
 the job upgrades npm before publishing rather than trusting the runner's bundled 10.x. And
 **renaming the workflow file breaks trusted publishing**, because the registered publisher names

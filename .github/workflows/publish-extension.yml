@@ -1,10 +1,10 @@
 name: publish-extension
 
 # Publishes the VS Code extension to the Visual Studio Marketplace and to Open VSX
-# (`docs/design.md` §7), in the shape `publish-mcp.yml` set for this repository. One event
-# uploads: a push of a tag that is `extension-v` and the extension's version, on a commit on
-# `main`. `git push origin extension-v0.1.0` does it, and so does a GitHub release created on the
-# web with a new tag, since creating the release pushes the tag.
+# (`docs/design.md` §7), after the compiler's own `publish.yml`. One event uploads: a push of a tag
+# that is `extension-v` and the extension's version, on a commit on `main`. `git push origin
+# extension-v0.1.0` does it, and so does a GitHub release created on the web with a new tag, since
+# creating the release pushes the tag.
 #
 # WHY THE GATE RUNS AGAIN, when CI already ran it on the commit: both registries refuse to take a
 # version twice, so one bad upload burns the number. `verify` CALLS ci.yml (`workflow_call`), the
