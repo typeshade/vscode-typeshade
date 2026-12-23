@@ -55,7 +55,29 @@ describe('the server, over stdio', () => {
     expect(instructions).toContain('call `check` on it');
     // The compiler the bundle carries, by version and commit, so the model knows which
     // language it is being told about.
-    expect(instructions).toMatch(/compiler \d+\.\d+\.\d+ \(([0-9a-f]{7,}|unknown commit)\)/);
+    const compiler = /compiler \d+\.\d+\.\d+ \(([0-9a-f]{7,}|unknown commit)\)/;
+    expect(instructions).toMatch(compiler);
+    // The same compiler in the server info, which a client shows to a person.
+    const said = compiler.exec(instructions)?.[0];
+    expect(client.getServerVersion()?.description).toBe(`Bundles the TypeShade ${said}.`);
+  });
+
+  it('takes the current spellings of an entry input and of a bind group', async () => {
+    const result = await client.callTool({
+      name: 'check',
+      arguments: {
+        source: `"use typeshade";
+interface Tint { color: vec4 }
+declare const tint: group<1, uniform<Tint>>;
+@fragment
+export function fs(uv: location<0, vec2>): location<0, vec4> {
+  return tint.color * uv.x;
+}
+`,
+      },
+    });
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toBe('<source>: no problems');
   });
 
   it('lists the eight tools, every one of them read-only', async () => {

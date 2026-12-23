@@ -17,6 +17,42 @@
 - The file that go to definition opens shows no errors of its own.
 - A project that holds only that file builds no TypeShade service.
 
+## 0.4.0
+
+The compiler moves by about two months, and it refuses some code that 0.3.0 accepted. Read
+Changed first if you have shader files.
+
+### Added
+
+- More of TypeScript compiles in a shader file: a union of GPU types, a function held in a
+  variable and chosen at run time, recursion, assignment to a swizzle (`v.xy = …`), and `number`
+  and `boolean` written as types.
+- `group<1, uniform<T>>` puts a binding in the bind group you name.
+- Go to definition works on a built-in name such as `mix`: on the desktop it opens the
+  declaration in TypeShade's library.
+
+### Changed
+
+- The compiler is `typeshade` 0.1.0 at `6cc14c4e`. Its full changes are in the
+  [compiler changelog](https://github.com/typeshade/typeshade/blob/6cc14c4e9d7c6580fba93931f5de869b7a884853/CHANGELOG.md).
+- `@inout` and `@out` are refused with `TS8073`, and the inlay hint `&` that showed them is gone.
+  A function changes an object that it receives, so a class or struct parameter needs no mark. For
+  a number, a bool, a vector or a matrix, return the value.
+- `@builtin(…)` and `@location(…)` on a parameter or a field give the warning `TS8028`. Write the
+  attribute as a type: `uv: location<0, vec2>`, `pos: builtin<"position">`. The attributes of a
+  function, such as `@vertex` and `@compute([8, 8, 1])`, stay.
+- `pow(a, b)` is refused. Write `a ** b`.
+- Hover, signature help and completion show one text for a name. A vector reads `vec3` where it
+  read `vec3<f32>`, and a call shows the form that its arguments select.
+- The extension ships as one package for each platform, ten in all, where it was one package for
+  all. VS Code picks the package. A platform outside the ten, such as FreeBSD, stays at 0.3.0.
+
+### Fixed
+
+- A name has one colour wherever it is written. `@vertex` and `@fragment` have the colour of a
+  function, as `@compute([8, 8, 1])` had. A binding has the same colour in its declaration and in
+  its uses. A method and a called type, such as `f32(2)`, have the colour of a function.
+
 ## 0.3.0
 
 ### Added
