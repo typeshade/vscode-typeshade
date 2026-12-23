@@ -37,11 +37,15 @@ describe('the extension manifest', () => {
     ]);
   });
 
-  it('activates on TypeScript and on its own uri, and on nothing else', () => {
+  it('activates on TypeScript, its own uri and its ambient file system, and on nothing else', () => {
     // No `workspaceContains:**/*.shade.ts`: it would fire the extension in projects that have
     // shaders but no open shader, for no benefit. Commands activate implicitly from 1.74; the
     // uri handler the site's Open in VS Code reaches does not (docs/playground-bridge.md §2.2).
-    expect(manifest.activationEvents).toEqual(['onLanguage:typescript', 'onUri']);
+    expect(manifest.activationEvents).toEqual([
+      'onLanguage:typescript',
+      'onUri',
+      'onFileSystem:typeshade-ambient',
+    ]);
     expect(manifest.engines.vscode).toBe('^1.94.0');
   });
 
