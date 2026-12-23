@@ -17,7 +17,7 @@ This repository holds three packages and a Claude Code plugin:
 
 Early. The VS Code extension is on the Visual Studio Marketplace and Open VSX.
 Its [changelog](./packages/vscode-typeshade/CHANGELOG.md) records each version, published by pushing its tag `extension-v<version>` ([`docs/design.md`](./docs/design.md)
-§7). `@typeshade/mcp` 0.1.1 is on npm, published by pushing its tag
+§7). `@typeshade/mcp` 0.2.0 is on npm, published by pushing its tag
 ([`docs/agents.md`](./docs/agents.md) §6). The TypeScript server plugin is not published on its
 own: the extension carries it, and a package for other editors waits for the compiler itself to
 be on npm. The plan, the architecture and the decisions behind them are in
@@ -30,7 +30,7 @@ coding agents.
 | Design document                  | done, [`docs/design.md`](./docs/design.md)           |
 | TypeScript server plugin         | done, tested against a real tsserver                 |
 | MCP server (`@typeshade/mcp`)    | done, tested over stdio with the official MCP client |
-| MCP server publish workflow      | done; 0.1.1 published from the tag `mcp-v0.1.1`      |
+| MCP server publish workflow      | done; 0.2.0 published from the tag `mcp-v0.2.0`      |
 | Skill and Claude Code plugin     | done; the server entry runs the npm package          |
 | VS Code extension and preview    | done, tested in a real VS Code                       |
 | Debug adapter (`typeshade` type) | after the compiler's stepping engine lands           |
