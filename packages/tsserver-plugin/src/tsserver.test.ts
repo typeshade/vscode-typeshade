@@ -607,10 +607,10 @@ describe('the plugin, in a real tsserver', () => {
     expect(bare?.documentation ?? '').not.toContain('subgroup');
   });
 
-  it('hovers an f64 module constant, and refuses one that calls a builtin with no f64 form (compiler 0123)', async () => {
+  it('hovers an f64 module constant, and refuses one that calls a builtin that takes no f64 (compiler 0123)', async () => {
     // The constant's type is the compiler's: TypeScript alone would not know `f64`. A constant
-    // that calls `exp` on an `f64` is the compiler's TS8036, once, since `exp` is not one of the
-    // ten builtins an `f64` constant may call.
+    // that calls `countOneBits` on an `f64` is the compiler's TS8036, once: the function counts
+    // the bits of an integer, so no compiler gives it a form for a double.
     server.open('f64.shade.ts');
     expect(all(await server.diagnostics('f64.shade.ts'))).toEqual([]);
     const info = await server.request<{ displayString?: string }>('quickinfo', {
@@ -619,10 +619,10 @@ describe('the plugin, in a real tsserver', () => {
     });
     expect(info?.displayString).toBe('const TAU: f64');
 
-    server.reopen('f64.shade.ts', F64.replace('sqrt(f64(2))', 'exp(f64(2))'));
+    server.reopen('f64.shade.ts', F64.replace('sqrt(f64(2))', 'countOneBits(f64(2))'));
     const refused = await server.diagnostics('f64.shade.ts');
     expect(summarize(all(refused))).toEqual(['8036/typeshade@4']);
-    expect(refused.semantic[0]?.text).toContain('exp has no emulated-double form');
+    expect(refused.semantic[0]?.text).toMatch(/^countOneBits .*; got f64\./);
     server.reopen('f64.shade.ts', F64);
     expect(all(await server.diagnostics('f64.shade.ts'))).toEqual([]);
   });

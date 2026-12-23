@@ -18,7 +18,9 @@ describe('the Canvas webview bundle', () => {
     const text = readFileSync(BUNDLE, 'utf8');
     expect(text).not.toMatch(/createSourceFile|SyntaxKind|typescript/);
     expect(text).toContain('createDevice');
-    expect(text).not.toContain('texSubImage2D');
+    // Only the WebGL2 tier draws instances. A kernel call has WebGL2 code of its own in the
+    // runtime, so a texture upload is no sign of the tier.
+    expect(text).not.toContain('drawArraysInstanced');
     expect(text).toContain('no WebGL2 tier');
     expect(text).toContain('no CPU tier');
   });
