@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Go to definition on a built-in name opens it in VS Code for the Web too, in a read-only file
+  that the extension serves (compiler change 0201).
+
+### Changed
+
+- The compiler is `typeshade` at `20489de`. The vector swizzles are one type in the ambient
+  library, and the hover of `v.xy` still reads `(property) vec3.xy: vec2`.
+
+### Fixed
+
+- The file that go to definition opens shows no errors of its own.
+- A project that holds only that file builds no TypeShade service.
+
 ## 0.3.0
 
 ### Added

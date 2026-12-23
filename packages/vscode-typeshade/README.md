@@ -48,8 +48,10 @@ the last frame on screen under a banner that says why.
 ## VS Code for the Web
 
 On vscode.dev and other VS Code for the Web pages the extension gives a `"use typeshade"` file
-the language features and nothing else: diagnostics, TypeScript's false errors gone, hover, and
-imports between shader files. They come from the same TypeScript server plugin as on the desktop.
+the language features and nothing else: diagnostics, TypeScript's false errors gone, hover, go to
+definition, and imports between shader files. They come from the same TypeScript server plugin as
+on the desktop. Go to definition on a built-in name opens a read-only copy of TypeShade's ambient
+library, which the extension serves.
 
 Every command listed above needs the desktop version. On the web each one shows a message
 that says so and does nothing else: there is no preview, no Canvas, no Run Entry on CPU and no
