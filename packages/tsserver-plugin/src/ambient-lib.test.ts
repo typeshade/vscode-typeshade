@@ -2,7 +2,7 @@
 // path that tsserver spells `C:/...`, and the references of an ambient name with the declaration
 // included. A real language service over files in memory (`testing.ts`); no Windows host is
 // needed, because the path is a string the service and the plugin only carry. Also change 0201's
-// check of that file (item 7).
+// check of that file (item 7) and the service that is built only for a shader (item 8).
 
 import { describe, expect, it } from 'vitest';
 import typescript from 'typescript';
@@ -120,5 +120,27 @@ describe('a library file that is not this build text (compiler change 0201, item
     expect(service.getDefinitionAtPosition(FILE, SOURCE.indexOf('mix('))).toBeUndefined();
     expect(service.getSemanticDiagnostics(FILE)).toEqual([]);
     expect(logged.filter((line) => line.includes(`${WINDOWS_LIB} does not hold`))).toHaveLength(1);
+  });
+});
+
+describe('a project that holds only the library file (compiler change 0201, item 8)', () => {
+  const CREATED = '[typeshade] TypeShade service created';
+
+  it('builds no TypeShade service, whatever is asked about the file', () => {
+    const { service, logged } = pluginOver({ [WINDOWS_LIB]: AMBIENT_LIB_FILE_TEXT }, WINDOWS_LIB);
+    const at = AMBIENT_LIB_FILE_TEXT.indexOf('declare function mix') + 'declare function '.length;
+    expect(service.getSemanticDiagnostics(WINDOWS_LIB)).toEqual([]);
+    expect(service.getQuickInfoAtPosition(WINDOWS_LIB, at)).toBeDefined();
+    expect(service.getDefinitionAtPosition(WINDOWS_LIB, at)).toBeDefined();
+    expect(service.getNavigationTree(WINDOWS_LIB)).toBeDefined();
+    expect(logged).not.toContain(CREATED);
+  });
+
+  it('builds one at the first request about a shader, and only one', () => {
+    const { service, logged } = pluginOver({ [FILE]: SOURCE }, WINDOWS_LIB);
+    expect(logged).not.toContain(CREATED);
+    service.getSemanticDiagnostics(FILE);
+    service.getDefinitionAtPosition(FILE, SOURCE.indexOf('mix('));
+    expect(logged.filter((line) => line === CREATED)).toHaveLength(1);
   });
 });

@@ -146,6 +146,21 @@ function ambientLibOf(
   return {};
 }
 
+/** The service `create` builds, at the first call of one of its methods. A project with no shader,
+ *  such as the one tsserver makes for the opened ambient library, then builds none (change 0201,
+ *  item 8). */
+function onFirstUse(create: () => TypeshadeLanguageService): TypeshadeLanguageService {
+  let service: TypeshadeLanguageService | undefined;
+  return new Proxy({} as TypeshadeLanguageService, {
+    get:
+      (_, key: keyof TypeshadeLanguageService) =>
+      (...args: unknown[]) => {
+        service ??= create();
+        return (service[key] as (...a: unknown[]) => unknown).apply(service, args);
+      },
+  });
+}
+
 /**
  * Builds the language service tsserver uses in place of the project's own.
  *
@@ -175,9 +190,12 @@ export function decorate(
   const syncHost = syncHostOf(info, options.readFrom ?? 'languageServiceHost');
   const shade: TypeshadeLanguageService = withoutCompiler(
     withProgramNames(
-      createTypeshadeLanguageService({
-        readDocument: (uri) => sync?.readDocument(uri),
-        ...ambientLibOf(syncHost, options.ambientLibUri, log),
+      onFirstUse(() => {
+        log('[typeshade] TypeShade service created');
+        return createTypeshadeLanguageService({
+          readDocument: (uri) => sync?.readDocument(uri),
+          ...ambientLibOf(syncHost, options.ambientLibUri, log),
+        });
       }),
     ),
     {
