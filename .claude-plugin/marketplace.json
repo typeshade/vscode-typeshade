@@ -8,15 +8,10 @@
   "plugins": [
     {
       "name": "typeshade",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/typeshade/vscode-typeshade.git",
-        "path": "plugins/typeshade",
-        "sha": "5fe11f654647cbc5c06a5193d81ca59e6d6fa299"
-      },
+      "source": { "source": "npm", "package": "@typeshade/mcp" },
       "description": "Write \"use typeshade\" shaders with an agent: a skill that teaches the language, and an MCP server that answers from TypeShade's own compiler (diagnostics, WGSL and GLSL output, navigation, vocabulary, a CPU run of a shader).",
       "homepage": "https://typeshade.dev",
-      "repository": "https://github.com/typeshade/vscode-typeshade",
+      "repository": "https://github.com/typeshade/typeshade",
       "license": "Apache-2.0",
       "keywords": ["typeshade", "shader", "wgsl", "glsl", "webgpu", "mcp"]
     }

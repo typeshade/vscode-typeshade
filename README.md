@@ -45,7 +45,7 @@ not change:
 ```
 
 The entry in [`.claude-plugin/marketplace.json`](./.claude-plugin/marketplace.json) takes the
-plugin from a commit of this repository that holds it, so it matches `@typeshade/mcp` 0.2.0.
+plugin from the npm package `@typeshade/mcp`, so one release updates the skill and the server.
 
 ## Develop
 
