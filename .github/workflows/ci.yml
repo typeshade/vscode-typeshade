@@ -162,8 +162,9 @@ jobs:
           TYPESHADE_VSCODE_VERSION: 1.94.0
 
   desktop:
-    # The same suite on the other two systems, against the package for each, which holds the native
-    # TypeScript for that system (`docs/design.md` §7).
+    # The same suite on Windows, against the package for it, which holds the native TypeScript for
+    # that system (`docs/design.md` §7). macOS is not here: GitHub often has no arm64 machine for
+    # 15 minutes and more, and then cancels the job. `publish-extension.yml` tests both macOS packages.
     # Not a required check; `publish-extension.yml` calls this workflow, so a red cell holds a
     # release.
     name: extension tests in a real VS Code (${{ matrix.target }})
@@ -177,8 +178,6 @@ jobs:
         include:
           - target: win32-x64
             os: windows-latest
-          - target: darwin-arm64
-            os: macos-latest
     steps:
       - uses: actions/checkout@v5
         with:
