@@ -204,16 +204,17 @@ built.push(
 );
 
 // The ambient library as a file beside the desktop plugin, `lib.typeshade.d.ts` (the compiler's
-// change 0143). The plugin names this file to the language service as `ambientLibUri`, and
-// go-to-definition on `mix` or `f32` then opens it at the declaration. The text is `SHADE_DTS`
-// from the same compiler sources the bundle above carries, so the file and the service cannot
-// disagree. A bundle of `ambient.ts` alone is enough to read the string: `typescript` stays
-// external, because the string needs none of it. The web plugin has no file system, so it names
-// no file and keeps the earlier behaviour: no location in the ambient library.
+// changes 0143 and 0201). The plugin names this file to the language service as `ambientLibUri`,
+// and go-to-definition on `mix` or `f32` then opens it at the declaration. The text is
+// `AMBIENT_LIB_FILE_TEXT` from the same compiler sources the bundle above carries, and the plugin
+// refuses a file that holds another text. The `tsconfig.json` beside it makes the server check the
+// opened file with no default library. A bundle of the barrel alone is enough to read the string:
+// `typescript` stays external, because the string needs none of it. The web extension serves both
+// files to its plugin (`packages/vscode-typeshade/src/extension.web.ts`).
 const ambient = await build({
   ...common,
   stdin: {
-    contents: "export { SHADE_DTS } from 'typeshade/language-service';",
+    contents: "export { AMBIENT_LIB_FILE_TEXT } from 'typeshade/language-service';",
     resolveDir: root,
     loader: 'ts',
   },
@@ -228,8 +229,13 @@ new Function('module', 'exports', 'require', '__filename', ambient.outputFiles[0
   fileURLToPath(import.meta.url),
 );
 const AMBIENT_LIB = 'packages/tsserver-plugin/dist/lib.typeshade.d.ts';
-writeFileSync(join(root, AMBIENT_LIB), ambientModule.exports.SHADE_DTS);
-built.push({ outfile: AMBIENT_LIB, bytes: Buffer.byteLength(ambientModule.exports.SHADE_DTS) });
+const ambientText = ambientModule.exports.AMBIENT_LIB_FILE_TEXT;
+writeFileSync(join(root, AMBIENT_LIB), ambientText);
+writeFileSync(
+  join(root, 'packages/tsserver-plugin/dist/tsconfig.json'),
+  '{"compilerOptions": {"noLib": true, "types": []}, "files": ["lib.typeshade.d.ts"]}\n',
+);
+built.push({ outfile: AMBIENT_LIB, bytes: Buffer.byteLength(ambientText) });
 
 // The plugin for VS Code for the Web (`docs/playground-bridge.md` §4): a second bundle of the
 // same plugin, and the only one that is an ES module. The web extension host imports the file

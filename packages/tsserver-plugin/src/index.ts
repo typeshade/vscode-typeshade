@@ -14,8 +14,8 @@ import type ts from 'typescript';
 import { createPlugin } from './plugin.js';
 
 /** The ambient library the build writes beside this bundle, `lib.typeshade.d.ts` (the
- *  compiler's change 0143, `scripts/build.mjs`). The service reports a definition in the
- *  ambient library at this path, and tsserver opens it as an ordinary file. */
+ *  compiler's changes 0143 and 0201, `scripts/build.mjs`). The service reports a definition in
+ *  the ambient library at this path, and tsserver opens it as an ordinary file. */
 const AMBIENT_LIB = 'lib.typeshade.d.ts';
 
 const NATIVE_PACKAGE = `@typescript/typescript-${process.platform}-${process.arch}`;
