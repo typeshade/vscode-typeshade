@@ -1,13 +1,12 @@
 // What the plugin does with the ambient library's file name (compiler change 0143): a Windows
 // path that tsserver spells `C:/...`, and the references of an ambient name with the declaration
 // included. A real language service over files in memory (`testing.ts`); no Windows host is
-// needed, because the path is a string the service and the plugin only carry. `SHADE_DTS` is
-// imported here and not through `compiler.ts`: the plugin never reads the text, only the build
-// writes it.
+// needed, because the path is a string the service and the plugin only carry. Also change 0201's
+// check of that file (item 7) and the service that is built only for a shader (item 8).
 
 import { describe, expect, it } from 'vitest';
 import typescript from 'typescript';
-import { SHADE_DTS } from 'typeshade/language-service';
+import { AMBIENT_LIB_FILE_TEXT, SHADE_DTS } from 'typeshade/language-service';
 import { createPlugin } from './plugin.js';
 import { testCreateInfo, testProject } from './testing.js';
 
@@ -22,10 +21,21 @@ export function f(x: vec3, b: f32): f32 {
 const WINDOWS_LIB =
   'C:/Users/me/.vscode/extensions/typeshade.vscode-typeshade/dist/lib.typeshade.d.ts';
 
-const serviceFor = (ambientLibUri: string) =>
-  createPlugin({ typescript }, { ambientLibUri }).create(
-    testCreateInfo(testProject({ [FILE]: SOURCE })).info,
-  );
+/** The plugin over `files`, whose host reads `onDisk` as the text of the library file. */
+function pluginOver(
+  files: Record<string, string>,
+  ambientLibUri: string,
+  onDisk: string | null = AMBIENT_LIB_FILE_TEXT,
+) {
+  const project = testProject(files);
+  const readFile = project.host.readFile!;
+  project.host.readFile = (name) =>
+    name === ambientLibUri ? (onDisk ?? undefined) : readFile(name);
+  const { info, logged } = testCreateInfo(project);
+  return { service: createPlugin({ typescript }, { ambientLibUri }).create(info), logged };
+}
+
+const serviceFor = (ambientLibUri: string) => pluginOver({ [FILE]: SOURCE }, ambientLibUri).service;
 
 const nameAt = (text: string, span: { start: number; length: number }): string =>
   text.slice(span.start, span.start + span.length);
@@ -42,7 +52,7 @@ describe('a Windows path as the ambient library file (compiler change 0143)', ()
     expect(definitions?.length).toBeGreaterThan(0);
     for (const definition of definitions ?? []) {
       expect(definition.fileName).toBe(WINDOWS_LIB);
-      expect(nameAt(SHADE_DTS, definition.textSpan)).toBe('mix');
+      expect(nameAt(AMBIENT_LIB_FILE_TEXT, definition.textSpan)).toBe('mix');
     }
   });
 
@@ -61,7 +71,7 @@ describe('references of an ambient name with the declaration included (compiler 
     const inLib = groups.filter((group) => group.definition.fileName === WINDOWS_LIB);
     expect(inLib).toHaveLength(1);
     const library = inLib[0]!;
-    expect(nameAt(SHADE_DTS, library.definition.textSpan)).toBe('f32');
+    expect(nameAt(AMBIENT_LIB_FILE_TEXT, library.definition.textSpan)).toBe('f32');
     expect(library.references.filter((reference) => reference.isDefinition)).toHaveLength(1);
     for (const reference of library.references) {
       expect(reference.fileName).toBe(WINDOWS_LIB);
@@ -81,9 +91,7 @@ class Ray {
   at(t: f32): f32 { return this.reach * t }
 }
 `;
-    const service = createPlugin({ typescript }, { ambientLibUri: WINDOWS_LIB }).create(
-      testCreateInfo(testProject({ [FILE]: source })).info,
-    );
+    const { service } = pluginOver({ [FILE]: source }, WINDOWS_LIB);
     const at = source.indexOf('this');
     const found = service.getReferencesAtPosition(FILE, at) ?? [];
     expect(found.map((entry) => nameAt(source, entry.textSpan))).toEqual(['this']);
@@ -99,5 +107,40 @@ class Ray {
     expect(entries.map((e) => [e.fileName, e.textSpan.start, e.isWriteAccess])).toEqual(
       flat.map((e) => [e.fileName, e.textSpan.start, e.isWriteAccess]),
     );
+  });
+});
+
+describe('a library file that is not this build text (compiler change 0201, item 7)', () => {
+  it.each([
+    ['another text, as an older build wrote', SHADE_DTS],
+    ['one more line', `\n${AMBIENT_LIB_FILE_TEXT}`],
+    ['missing', null],
+  ])('is not named when it is %s, and the log says so', (_, onDisk) => {
+    const { service, logged } = pluginOver({ [FILE]: SOURCE }, WINDOWS_LIB, onDisk);
+    expect(service.getDefinitionAtPosition(FILE, SOURCE.indexOf('mix('))).toBeUndefined();
+    expect(service.getSemanticDiagnostics(FILE)).toEqual([]);
+    expect(logged.filter((line) => line.includes(`${WINDOWS_LIB} does not hold`))).toHaveLength(1);
+  });
+});
+
+describe('a project that holds only the library file (compiler change 0201, item 8)', () => {
+  const CREATED = '[typeshade] TypeShade service created';
+
+  it('builds no TypeShade service, whatever is asked about the file', () => {
+    const { service, logged } = pluginOver({ [WINDOWS_LIB]: AMBIENT_LIB_FILE_TEXT }, WINDOWS_LIB);
+    const at = AMBIENT_LIB_FILE_TEXT.indexOf('declare function mix') + 'declare function '.length;
+    expect(service.getSemanticDiagnostics(WINDOWS_LIB)).toEqual([]);
+    expect(service.getQuickInfoAtPosition(WINDOWS_LIB, at)).toBeDefined();
+    expect(service.getDefinitionAtPosition(WINDOWS_LIB, at)).toBeDefined();
+    expect(service.getNavigationTree(WINDOWS_LIB)).toBeDefined();
+    expect(logged).not.toContain(CREATED);
+  });
+
+  it('builds one at the first request about a shader, and only one', () => {
+    const { service, logged } = pluginOver({ [FILE]: SOURCE }, WINDOWS_LIB);
+    expect(logged).not.toContain(CREATED);
+    service.getSemanticDiagnostics(FILE);
+    service.getDefinitionAtPosition(FILE, SOURCE.indexOf('mix('));
+    expect(logged.filter((line) => line === CREATED)).toHaveLength(1);
   });
 });

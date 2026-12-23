@@ -59,8 +59,37 @@ function fakeVscode(version: string) {
   /** What the entry sent to a tsserver plugin, through the built-in extension's exported API. */
   const configured: [string, unknown][] = [];
   const configurePlugin = (id: string, value: unknown) => configured.push([id, value]);
+  const providers: { scheme: string; provider: Provider; options: unknown }[] = [];
+  /** The paths the provider read from the extension. */
+  const reads: string[] = [];
   const api = {
     version,
+    Uri: {
+      joinPath: (base: { path: string }, ...parts: string[]) => ({
+        path: [base.path, ...parts].join('/'),
+      }),
+    },
+    FileType: { File: 1, Directory: 2 },
+    FileSystemError: {
+      FileNotFound: () => new Error('FileNotFound'),
+      NoPermissions: () => new Error('NoPermissions'),
+    },
+    EventEmitter: class {
+      event = () => undefined;
+    },
+    Disposable: class {},
+    workspace: {
+      registerFileSystemProvider(scheme: string, provider: Provider, options: unknown) {
+        providers.push({ scheme, provider, options });
+        return { dispose: () => undefined };
+      },
+      fs: {
+        readFile(uri: { path: string }) {
+          reads.push(uri.path);
+          return Promise.resolve(new TextEncoder().encode(`text of ${uri.path}`));
+        },
+      },
+    },
     extensions: {
       getExtension: (id: string) =>
         id === 'vscode.typescript-language-features'
@@ -86,7 +115,14 @@ function fakeVscode(version: string) {
       },
     },
   };
-  return { api, handlers, shown, configured };
+  return { api, handlers, shown, configured, providers, reads };
+}
+
+/** The part of `vscode.FileSystemProvider` the tests call. */
+interface Provider {
+  stat(uri: { path: string }): Promise<{ type: number; size: number }>;
+  readFile(uri: { path: string }): Promise<Uint8Array>;
+  writeFile(uri: { path: string }): void;
 }
 
 interface Activated {
@@ -122,6 +158,7 @@ function activateInRealm(options: { isolated: boolean | undefined; version: stri
   const context = {
     subscriptions,
     extension: { packageJSON: MANIFEST },
+    extensionUri: { path: '/extension' },
   };
   expect(typeof module.exports.activate).toBe('function');
   const result = module.exports.activate?.(context) as Activated;
@@ -149,7 +186,7 @@ describe('the web extension bundle, activated in a realm with no Node globals', 
       version: '1.139.1',
     });
     expect([...handlers.keys()]).toEqual(COMMAND_IDS);
-    expect(subscriptions).toHaveLength(COMMAND_IDS.length);
+    expect(subscriptions).toHaveLength(COMMAND_IDS.length + 1);
     expect(new Set(requested)).toEqual(new Set(['vscode']));
   });
 
@@ -196,5 +233,33 @@ describe('the web extension bundle, activated in a realm with no Node globals', 
     const { result, shown } = activateInRealm({ isolated: undefined, version: '1.139.1' });
     expect(result.web.isolated).toBe(false);
     expect(shown).toHaveLength(1);
+  });
+});
+
+describe('the file system of the ambient library (compiler change 0201)', () => {
+  const activated = () => activateInRealm({ isolated: true, version: '1.139.1' });
+
+  it('is read-only, under the scheme the web plugin names', () => {
+    const { providers } = activated();
+    expect(providers.map(({ scheme, options }) => [scheme, options])).toEqual([
+      ['typeshade-ambient', { isCaseSensitive: true, isReadonly: true }],
+    ]);
+    expect(() => providers[0].provider.writeFile({ path: '/lib.typeshade.d.ts' })).toThrow(
+      'NoPermissions',
+    );
+  });
+
+  it('serves the library and its tsconfig.json from the package, each read once', async () => {
+    const { providers, reads } = activated();
+    const { provider } = providers[0];
+    for (const name of ['lib.typeshade.d.ts', 'tsconfig.json']) {
+      const file = `/extension/node_modules/@typeshade/tsserver-plugin/${name}`;
+      const { size } = await provider.stat({ path: `/${name}` });
+      const bytes = await provider.readFile({ path: `/${name}` });
+      expect(new TextDecoder().decode(bytes)).toBe(`text of ${file}`);
+      expect(size).toBe(bytes.byteLength);
+      expect(reads.filter((path) => path === file)).toHaveLength(1);
+    }
+    await expect(provider.readFile({ path: '/jsconfig.json' })).rejects.toThrow('FileNotFound');
   });
 });

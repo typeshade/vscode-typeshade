@@ -1,7 +1,7 @@
 // === The extension in VS Code for the Web ===
 //
 // The web extension host loads the manifest's `browser` file, and this is it. It carries almost
-// nothing on purpose. What the web gives a shader author (diagnostics, hover, completion,
+// nothing on purpose: the file system of the ambient library (`ambient-files.ts`), and stubs. What the web gives a shader author (diagnostics, hover, completion,
 // navigation) comes from the TypeScript server plugin, which the host loads on its own from the
 // plugin package's `browser` field, so nothing here has to run for those to work. The preview,
 // the Canvas, Run Entry on CPU and the Playground link read the disk and compress with node
@@ -15,6 +15,8 @@
 // refuses a Node import in this file, since `tsc` here has Node's types and would not.
 
 import * as vscode from 'vscode';
+import { AMBIENT_SCHEME } from '../../tsserver-plugin/src/ambient-paths.js';
+import { ambientFiles } from './ambient-files.js';
 import {
   describeEnvironment,
   hostSupportsWebPlugin,
@@ -30,6 +32,13 @@ import {
  * @returns what the entry found out about the page, for the web suite to compare with its own.
  */
 export function activate(context: vscode.ExtensionContext): TypeshadeWebApi {
+  context.subscriptions.push(
+    vscode.workspace.registerFileSystemProvider(
+      AMBIENT_SCHEME,
+      ambientFiles(context.extensionUri),
+      { isCaseSensitive: true, isReadonly: true },
+    ),
+  );
   for (const command of webCommandIds(context.extension.packageJSON)) {
     context.subscriptions.push(
       vscode.commands.registerCommand(command, () => {

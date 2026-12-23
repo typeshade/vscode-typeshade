@@ -13,6 +13,10 @@
 // `languageServiceHost.readFile` and nothing about it changes. This module must stay free of
 // Node imports: a browser bundle has no `process`, `Buffer` or `require`.
 //
+// The ambient library is the file the web extension serves under `WEB_AMBIENT_LIB_PATH`
+// (compiler change 0201). The plugin names it only where `serverHost` reads this build's text
+// there, which an isolated page does and a page without isolation does not.
+//
 // It also starts the compiler, which on the web is a wasm build (`web-compiler.ts`). VS Code runs a
 // semantic server, a syntax server, or both, each in a worker of its own with a copy of this module.
 // The semantic server starts the compiler, at the first shader. A syntax server beside it does not: a
@@ -22,6 +26,7 @@
 // the semantic server when there is one. A syntax server that receives it is alone.
 
 import type ts from 'typescript';
+import { WEB_AMBIENT_LIB_PATH } from './ambient-paths.js';
 import type { CompilerStart } from './decorate.js';
 import { createPlugin } from './plugin.js';
 import { wasmCompiler } from './web-compiler.js';
@@ -65,7 +70,12 @@ export default function init(modules: { readonly typescript: typeof ts }): ts.se
     return semantic ? compiler : compilerWhenAlone;
   };
   return {
-    ...createPlugin(modules, { readFrom: 'serverHost', compiler: compilerFor, unchecked }),
+    ...createPlugin(modules, {
+      readFrom: 'serverHost',
+      compiler: compilerFor,
+      unchecked,
+      ambientLibUri: WEB_AMBIENT_LIB_PATH,
+    }),
     onConfigurationChanged: () => {
       configured = true;
     },

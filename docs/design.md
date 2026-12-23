@@ -1,6 +1,7 @@
 # TypeShade in the editor: architecture and decisions
 
-Status: **proposal** for review. The pinned compiler is the commit of `vendor/typeshade`, past TypeScript 7.1 since #79; before that it was `7f4317a9`
+Status: **proposal** for review. The pinned compiler is the commit of `vendor/typeshade`, past TypeScript 7.1 since #79 and at `20489de` for compiler change 0201, which changes what go to
+definition opens (§3, §3.1) and no row of §3; before that it was `7f4317a9`
 (2026-12-21, 07:04 UTC). The move from `3e1e8420` (2026-10-27 UTC) changes one row of §3:
 `getDefinitionAndBoundSpan` answers a built-in name with its declaration in
 `lib.typeshade.d.ts`, which the plugin writes and names through the host field `ambientLibUri`
@@ -57,7 +58,8 @@ Four properties of that service decide almost everything below.
    `experimentalDecorators: true`, `strictPropertyInitialization: false`, and the ambient
    vocabulary arrives as one virtual file under the uri `typeshade:shade.d.ts`
    (`AMBIENT_LIB_URI`), whose text is the `SHADE_DTS` string from
-   `src/language-service/ambient.ts`.
+   `src/language-service/ambient.ts`. Where the plugin finds its library file, the text is
+   `AMBIENT_LIB_FILE_TEXT`: the same declarations under six header lines (§3).
 2. **`lib: []` is required, not preferred.** `SHADE_DTS` declares its own `Array`, `Function`,
    `Object`, `Math` and `Pick` stand-ins, because a `"use typeshade"` file is not a JavaScript
    program. Dropped into a program that also loads the standard library it collides head-on: 19
@@ -571,14 +573,22 @@ spreads the public `LanguageService` and overrides a few members passes the rest
 some of the rest answer from the project's program for a directive file. So the remainder is two
 explicit lists rather than one sentence.
 
-**Go to definition on a built-in name opens its declaration.** Since compiler change 0143,
-`getDefinition` on an ambient name (`mix`, `vec3`, `u32`) answers a location in the file whose
-uri the host passes as the optional field `ambientLibUri` of `TypeshadeLanguageServiceHost`.
-The plugin's build writes that file, `lib.typeshade.d.ts`, beside the plugin from the bundled
-compiler's `SHADE_DTS`, and the plugin passes its uri. The file holds the text the service
-analyses, so a location in it is the declaration the service read. Without the field the
-answer is empty, as before. A tsserver test holds go to definition on `mix` to its declaration
-in the file.
+**Go to definition on a built-in name opens its declaration.** Since compiler changes 0143 and
+0201, `getDefinition` on an ambient name (`mix`, `vec3`, `u32`) answers a location in the file
+whose uri the host passes as `ambientLibUri` of `TypeshadeLanguageServiceHost`.
+
+- _The file._ The build writes `lib.typeshade.d.ts` beside the plugin from the bundled compiler's
+  `AMBIENT_LIB_FILE_TEXT`. It writes a `tsconfig.json` beside it, with `noLib` and no type
+  packages, so the server checks the opened file with no default library. The first line of the
+  file, `// @ts-nocheck`, keeps it free of diagnostics where the `tsconfig.json` is absent.
+- _The check._ The plugin reads the file when it builds its service. It passes `ambientLib` and
+  `ambientLibUri` only if the text equals `AMBIENT_LIB_FILE_TEXT`. Otherwise it passes neither,
+  logs the path, and a built-in name has no definition.
+- _No second service._ The plugin builds its TypeShade service at the first request about a
+  shader. tsserver gives the opened file a project of its own, and that project builds none.
+
+tsserver tests hold go to definition on `mix`, the opened file with no diagnostic, and the hover of
+`v.xy` and `u.tint.rgb`. Both extension suites press F12 on `vec4`.
 
 _Passed through, because they are syntactic and a shader file is still TypeScript syntax:_
 `getFormattingEditsForDocument`, `getFormattingEditsForRange`,
@@ -625,8 +635,8 @@ The service's methods already take a uri and a zero-based position and return da
 (`src/language-service/service.ts`), and its internal per-feature functions already take a
 `ts.LanguageService` and a `ts.SourceFile`, which is the shape a decoration wants. Those
 internal functions are not exported from the `./language-service` subpath
-(`src/language-service/index.ts` exports the factory, the types, the docs tables, `SHADE_DTS`
-and the position helpers), and they do not need to be: the plugin talks to the factory's
+(`src/language-service/index.ts` exports the factory, the types, the docs tables, `SHADE_DTS`,
+`AMBIENT_LIB_FILE_TEXT` and the position helpers), and they do not need to be: the plugin talks to the factory's
 instance, never to the compiler's private walk. **The subpath as it stands is sufficient for
 every row above.** No compiler change is required for PR 2.
 
@@ -742,7 +752,8 @@ assertion on a hover whose text has both halves.
 
 ### 3.1 On VS Code for the Web
 
-**Decision (2026-09-29): the web build is the plugin and nothing else.** The plugin is the part of
+**Decision (2026-09-29): the web build is the plugin and nothing else.** Change 0201 adds one thing
+to it, the read-only file that go to definition opens (below). The plugin is the part of
 this extension that is not extension code, so it is the part that can run in the tsserver web
 worker with no Node in it. The preview, the Canvas, Run Entry on CPU and the Playground commands
 stay on the desktop, and on the web each of them is a command that says so. The Command Palette
@@ -754,16 +765,16 @@ has the part of the story that is about the Playground.
 
 What runs where, with what backs each row:
 
-| Feature                                                             | On the web                                                                     | What backs it                                                                                                                                                                                                                                                                  |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| TypeShade diagnostics, and TypeScript's false errors gone           | yes                                                                            | The web suite (`test-web/suite.ts`) on VS Code 1.139.1 and 1.110.0, cross-origin isolated: TS2322 arrives on a plain file, nothing on a clean shader, and TS8004 with source `typeshade` on a broken one (7 of 7 cases)                                                        |
-| Hover                                                               | yes                                                                            | The same suite: hover on `vec4` answers from the compiler where bare TypeScript says `any`                                                                                                                                                                                     |
-| An import between two shader files                                  | yes                                                                            | The same suite: TS8003 arrives across `./lib.shade.js`, and neither TS8072 nor TS2307 does. Measured in the isolated semantic server, which was the open question after the probe                                                                                              |
-| Definition                                                          | yes, by the desktop bundle's own answers                                       | `build-web.test.ts` runs the web bundle (in a Node child process with `process`, `Buffer`, `setImmediate` and `require` deleted) and the desktop bundle over 8 fixtures, and their diagnostics, hover and definition come back identical. No browser case asserts a definition |
-| Completion, signature help, references, rename, tree, token colours | the same decorated methods; **not measured in a browser**                      | Nothing asserts them on the web                                                                                                                                                                                                                                                |
-| Preview (WGSL, GLSL, Reflection), Canvas, Run Entry, Copy Output    | no: a message says they need the desktop version                               | `extension.web.ts` registers a stub for every command the manifest contributes                                                                                                                                                                                                 |
-| Open in Playground, Open Playground Link, the `vscode://` handler   | no, same message                                                               | `docs/playground-bridge.md` §4, "Why the Playground commands stay on the desktop"                                                                                                                                                                                              |
-| `typeshade.diagnostics.replace` and the other settings              | not read: the web entry sends the plugin no configuration and reads no setting | `extension.web.ts`. On the desktop the plugin has no handler for the configuration `extension.ts` sends either (no `onConfigurationChanged` in `packages/tsserver-plugin/src`), which is a separate issue and not promised on either platform (§8 item 12)                     |
+| Feature                                                             | On the web                                                                     | What backs it                                                                                                                                                                                                                                              |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TypeShade diagnostics, and TypeScript's false errors gone           | yes                                                                            | The web suite (`test-web/suite.ts`) on VS Code 1.139.1 and 1.110.0, cross-origin isolated: TS2322 arrives on a plain file, nothing on a clean shader, and TS8004 with source `typeshade` on a broken one (7 of 7 cases)                                    |
+| Hover                                                               | yes                                                                            | The same suite: hover on `vec4` answers from the compiler where bare TypeScript says `any`                                                                                                                                                                 |
+| An import between two shader files                                  | yes                                                                            | The same suite: TS8003 arrives across `./lib.shade.js`, and neither TS8072 nor TS2307 does. Measured in the isolated semantic server, which was the open question after the probe                                                                          |
+| Definition                                                          | yes, a built-in name too, from the file the extension serves (below)           | `build-web.test.ts` compares the web bundle's definitions with the desktop bundle's, and lands `vec4` in the served file. The web suite presses F12 on `vec4` in VS Code 1.139.1                                                                           |
+| Completion, signature help, references, rename, tree, token colours | the same decorated methods; **not measured in a browser**                      | Nothing asserts them on the web                                                                                                                                                                                                                            |
+| Preview (WGSL, GLSL, Reflection), Canvas, Run Entry, Copy Output    | no: a message says they need the desktop version                               | `extension.web.ts` registers a stub for every command the manifest contributes                                                                                                                                                                             |
+| Open in Playground, Open Playground Link, the `vscode://` handler   | no, same message                                                               | `docs/playground-bridge.md` §4, "Why the Playground commands stay on the desktop"                                                                                                                                                                          |
+| `typeshade.diagnostics.replace` and the other settings              | not read: the web entry sends the plugin no configuration and reads no setting | `extension.web.ts`. On the desktop the plugin has no handler for the configuration `extension.ts` sends either (no `onConfigurationChanged` in `packages/tsserver-plugin/src`), which is a separate issue and not promised on either platform (§8 item 12) |
 
 **Two conditions, and what happens without them.** The page must be cross-origin isolated, and the
 VS Code for the Web must be 1.110.0 or newer.
@@ -791,11 +802,25 @@ would help, and the version is checked first (`describeEnvironment`, `web-suppor
 isolation warning names no host as isolated, since a host can change its headers and the
 warning only shows where the page is not; it names the two headers a self-hosted page needs.
 
+**The ambient library on the web (change 0201, `docs/measurements/web-f12/`).** The web TypeScript
+server has no disk, and VS Code opens a location only through a file system provider.
+
+- `extension.web.ts` registers a read-only provider for the scheme `typeshade-ambient`
+  (`ambient-files.ts`). It serves `lib.typeshade.d.ts` and its `tsconfig.json` from the package, so
+  no bundle carries the text.
+- The web plugin names `/typeshade-ambient/ts-nul-authority/lib.typeshade.d.ts`, which VS Code's
+  TypeScript extension maps to that file.
+- The plugin names it only where `serverHost.readFile` answers this build's text there. A page that
+  is not cross-origin isolated answers nothing, and a built-in name then has no definition.
+- The manifest's `onFileSystem:typeshade-ambient` activates the extension before the first read.
+- The opened file shows no diagnostic. VS Code reports none for a scheme that is not a workspace
+  scheme (measured), and the file's first line turns the checks off too.
+
 **Why a stub entry at all.** The plugin does not need one to run, and VS Code does not treat an
 extension as a web extension without a `browser` entry, so the contribution would never be read
 (the probe's variant table). So `packages/vscode-typeshade/package.json` has
-`"browser": "./dist/web/extension.js"` beside `main`, and that file is a 4 KB stub
-(`extension.web.ts`, `web-support.ts`). Every command the manifest contributes is registered from
+`"browser": "./dist/web/extension.js"` beside `main`, and that file is a 6 KB entry
+(`extension.web.ts`, `web-support.ts`, `ambient-files.ts`). Every command the manifest contributes is registered from
 `context.extension.packageJSON` at run time, not from a second list: a command that is contributed
 and not registered fails with "command not found", and the editor title menu and a key binding
 reach it even where the palette would hide it. Hiding the commands from the palette on the web
@@ -876,7 +901,8 @@ field present, from the development path and from the staged package (§6). It c
 package's declared `ExtensionKind` from `workspace` to `workspace,web`, which `vsce` infers from
 `main` plus `browser`; what that does to an SSH or WSL remote window was not measured.
 
-**Activation events.** `onLanguage:typescript`, and `onUri`. A `"use typeshade"` file is a
+**Activation events.** `onLanguage:typescript`, `onUri`, and `onFileSystem:typeshade-ambient`, which
+only the web entry serves (§3.1). A `"use typeshade"` file is a
 TypeScript file, so that is the event that fires for it, and contributed commands activate
 implicitly from VS Code 1.74 onward. A uri handler does not, and the site's Open in VS Code
 reaches the extension through one (`docs/playground-bridge.md` §2.2), in a window that may have
@@ -1223,7 +1249,7 @@ drew), and that the plugin the manifest contributes actually loaded.
   runs `test-web/suite.ts` inside the web extension host. `@vscode/test-web` is pinned to exactly
   0.0.81. The suite has seven cases: the extension activates and reports the page it runs in,
   compared with an independent reading of `crossOriginIsolated` and `vscode.version`; every
-  manifest command is registered and a stub does not open a tab; the three plugin cases the
+  manifest command is registered and a stub does not open a tab; the plugin cases the
   electron suite runs (`test-shared/plugin-cases.ts`, one source for both platforms); hover; and
   the import between two shaders. The plugin cases are reported as skipped, with the reason, where
   the page is not isolated or the host is older than 1.110, so a run that never exercised the
@@ -1369,7 +1395,8 @@ and the suite passes against the staged directory again, so a `.vsix` that forgo
 would fail the Canvas case rather than ship a tab that never loads.
 
 **The web package is staged the same way, and checked before `vsce` runs.** It holds
-`dist/web/extension.js` and the plugin's `index.web.js` and `tsc.wasm.gz`, its manifest has `browser` and no `main`,
+`dist/web/extension.js`, the plugin's `index.web.js` and `tsc.wasm.gz`, and `lib.typeshade.d.ts` with
+its `tsconfig.json`, which every package carries. Its manifest has `browser` and no `main`,
 and its plugin `package.json` has `browser: ./index.web.js` (§3.1). `vsce` infers the
 `ExtensionKind` from those fields: `web` for the web package, `workspace,web` for a desktop one.
 The self-check runs before `vsce` and throws when an entry of either manifest is not a `./` path to

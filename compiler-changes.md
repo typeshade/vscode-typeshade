@@ -288,6 +288,12 @@ id first, then the pull request that did the work.
 - 0174: `createRuntime()`, `runtime()` and `Runtime` go, and a `Device` loads and draws: `src/webview/canvas.ts` opens `createDevice({ prefer: ['webgpu'], programs })`, and references/host.md teaches the `Device`. The Canvas bundle grows from 413 KB to 436 KB: a device brings the kernel calls, and `scripts/build.mjs` leaves out its CPU and WebGL2 tiers, which the Canvas never asks for. Handled in #75.
 - 0197: `@typeshade/prettier-plugin` formats a shader file: SKILL.md names it, says that it is not on npm yet and that it rewrites `1.` as stock Prettier does. The extension has no formatter, so it owes nothing. Handled in #75.
 - 0198: the compiler moves to TypeScript 7.1. The desktop packages carry its native program and the web package its wasm build, which the plugin starts for the first shader and whose TS8081 it hides while it starts. `isTypeshadeSource` takes the text alone. No package here passes a `SourceFile` to the public API (searched on 2026-12-22, and the type check with 7.1.2 agrees). references/diagnostics.md gains the TS8081 row. Handled in #79.
+- 0201: one hover format, and go to definition into the ambient library. The extension's part is
+  items 7, 8, 9(b), 10 and 12 of "Go to definition": the desktop plugin passes
+  `AMBIENT_LIB_FILE_TEXT` only when the file beside it holds that text, the web extension serves the
+  file from the scheme `typeshade-ambient`, and a project that holds only that file builds no
+  TypeShade service. The pin `20489de` holds typeshade#2736, #2750 and #2888. Handled
+  in #83.
 
 This adoption updates the compiler source pin and documentation. Publishing extension or npm
 packages is a separate release; this record does not claim publication.

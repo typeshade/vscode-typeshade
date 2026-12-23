@@ -171,8 +171,9 @@ first branch above holds, with four things the probe adds to it:
   (`docs/measurements/vscode-dev-live/`). github.dev is still not measured.
 
 **Built in 3b (0.2.0): the plugin, and a stub entry.** The extension's manifest gains
-`"browser": "./dist/web/extension.js"`, a 4 KB file that registers every command of the manifest as
-a message and warns once when the page cannot run the plugin (a VS Code for the Web older than
+`"browser": "./dist/web/extension.js"`, a 6 KB file that serves the ambient library that go to
+definition opens (compiler change 0201), registers every command of the manifest as a message and
+warns once when the page cannot run the plugin (a VS Code for the Web older than
 1.110, or a page that is not cross-origin isolated). The plugin gets a second bundle,
 `index.web.js`, an ES module with the plugin's init function as its default export, reading files
 through `info.serverHost`. The staged plugin package names both bundles, `main` for the desktop and

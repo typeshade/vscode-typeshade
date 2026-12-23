@@ -37,11 +37,15 @@ describe('the extension manifest', () => {
     ]);
   });
 
-  it('activates on TypeScript and on its own uri, and on nothing else', () => {
+  it('activates on TypeScript, its own uri and its ambient file system, and on nothing else', () => {
     // No `workspaceContains:**/*.shade.ts`: it would fire the extension in projects that have
     // shaders but no open shader, for no benefit. Commands activate implicitly from 1.74; the
     // uri handler the site's Open in VS Code reaches does not (docs/playground-bridge.md §2.2).
-    expect(manifest.activationEvents).toEqual(['onLanguage:typescript', 'onUri']);
+    expect(manifest.activationEvents).toEqual([
+      'onLanguage:typescript',
+      'onUri',
+      'onFileSystem:typeshade-ambient',
+    ]);
     expect(manifest.engines.vscode).toBe('^1.94.0');
   });
 
@@ -118,5 +122,15 @@ describe('the extension manifest', () => {
       existsSync(join(HERE, '..', manifest.browser ?? '')),
       'dist/web/extension.js is missing; run npm run build',
     ).toBe(true);
+  });
+});
+
+describe('the notice every package carries', () => {
+  it('holds each third-party section of the pinned compiler, which the bundles contain', () => {
+    const root = join(HERE, '../../..');
+    const compiler = readFileSync(join(root, 'vendor/typeshade/NOTICE'), 'utf8');
+    const thirdParty = compiler.slice(compiler.indexOf('-'.repeat(80)));
+    expect(thirdParty).toContain('World Wide Web Consortium');
+    expect(readFileSync(join(root, 'NOTICE'), 'utf8')).toContain(thirdParty);
   });
 });

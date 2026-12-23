@@ -24,7 +24,8 @@
   "browser": "./dist/web/extension.js",
   "activationEvents": [
     "onLanguage:typescript",
-    "onUri"
+    "onUri",
+    "onFileSystem:typeshade-ambient"
   ],
   "contributes": {
     "typescriptServerPlugins": [

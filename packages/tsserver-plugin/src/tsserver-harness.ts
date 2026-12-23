@@ -21,7 +21,7 @@ import {
   existsSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The repository root, which is also the plugin probe location: npm workspaces links
@@ -150,13 +150,11 @@ export class Harness {
     this.child.stdout.on('data', (chunk: Buffer) => this.read(chunk));
   }
 
-  /** The file's absolute path inside the fixture, or `name` itself when it is a name VS Code
-   *  gives an editor with no file behind it: `^/untitled/...` on the desktop,
+  /** The file's absolute path inside the fixture, or `name` itself when it is absolute or a name VS
+   *  Code gives an editor with no file behind it: `^/untitled/...` on the desktop,
    *  `/untitled/...` on the web. */
   file(name: string): string {
-    return name.startsWith('^/') || name.startsWith('/untitled/')
-      ? name
-      : join(this.options.dir, name);
+    return name.startsWith('^/') || isAbsolute(name) ? name : join(this.options.dir, name);
   }
 
   /** Opens a file with the text on disk, or with `text` when the test supplies one. */

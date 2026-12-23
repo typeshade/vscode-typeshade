@@ -112,7 +112,7 @@ test('leaves a file without the directive alone', async () => {
   assert.equal(vscode.window.tabGroups.all.flatMap((group) => group.tabs).length, before);
 });
 
-// The three cases about the plugin itself are shared with the web suite: the same files, the same
+// The cases about the plugin itself are shared with the web suite: the same files, the same
 // assertions, in the host that runs the desktop's server and the one that runs the browser's.
 registerPluginCases(test);
 

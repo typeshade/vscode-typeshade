@@ -11,7 +11,12 @@
 // explicit lists rather than a sentence, and both are written out below.
 
 import type ts from 'typescript';
-import { createTypeshadeLanguageService, type TypeshadeLanguageService } from './compiler.js';
+import {
+  AMBIENT_LIB_FILE_TEXT,
+  createTypeshadeLanguageService,
+  type TypeshadeLanguageService,
+  type TypeshadeLanguageServiceHost,
+} from './compiler.js';
 import { uncheckedDiagnostic, withoutCompiler } from './compiler-loss.js';
 import { DocumentSync, type SyncHost } from './documents.js';
 import { isTypeshadeFile, textHasDirective } from './directive.js';
@@ -91,10 +96,11 @@ export interface DecorateOptions {
    *  versions and the file list come from the language service host either way: `serverHost`
    *  has no counterpart for them. */
   readFrom?: ReadFrom;
-  /** The path of a file that holds the ambient library, `SHADE_DTS`, as text (the compiler's
-   *  change 0143). The service then reports a definition of an ambient name, `mix` or `f32`,
-   *  at this file, and the editor opens it there. Without it a definition of an ambient name
-   *  has no location. */
+  /** The path of a file that holds the ambient library, `AMBIENT_LIB_FILE_TEXT` (the compiler's
+   *  changes 0143 and 0201). The service then reports a definition of an ambient name, `mix` or
+   *  `f32`, at this file, and the editor opens it there. A file that is missing or holds another
+   *  text is not named, since a location in it would be on the wrong line. Without it a
+   *  definition of an ambient name has no location. */
   ambientLibUri?: string;
   /** The start of the compiler for one project's server. The desktop has none: the first request
    *  starts the native program there. */
@@ -123,6 +129,38 @@ function syncHostOf(info: ts.server.PluginCreateInfo, readFrom: ReadFrom): SyncH
   };
 }
 
+/** The ambient library the service checks with and the file it names, when the file at `uri`
+ *  holds this build's text (change 0201, item 7). */
+function ambientLibOf(
+  host: SyncHost,
+  uri: string | undefined,
+  log: Log,
+): Pick<TypeshadeLanguageServiceHost, 'ambientLib' | 'ambientLibUri'> {
+  if (uri === undefined) return {};
+  if (host.readFile?.(uri) === AMBIENT_LIB_FILE_TEXT) {
+    return { ambientLib: AMBIENT_LIB_FILE_TEXT, ambientLibUri: uri };
+  }
+  log(
+    `[typeshade] ${uri} does not hold the ambient library of this plugin, so no definition opens it`,
+  );
+  return {};
+}
+
+/** The service `create` builds, at the first call of one of its methods. A project with no shader,
+ *  such as the one tsserver makes for the opened ambient library, then builds none (change 0201,
+ *  item 8). */
+function onFirstUse(create: () => TypeshadeLanguageService): TypeshadeLanguageService {
+  let service: TypeshadeLanguageService | undefined;
+  return new Proxy({} as TypeshadeLanguageService, {
+    get:
+      (_, key: keyof TypeshadeLanguageService) =>
+      (...args: unknown[]) => {
+        service ??= create();
+        return (service[key] as (...a: unknown[]) => unknown).apply(service, args);
+      },
+  });
+}
+
 /**
  * Builds the language service tsserver uses in place of the project's own.
  *
@@ -149,11 +187,15 @@ export function decorate(
   // Wrapped, so an untitled editor's file, whose name has no extension, is one the service's
   // program holds (`program-names.ts`).
   const compiler = options.compiler?.(info);
+  const syncHost = syncHostOf(info, options.readFrom ?? 'languageServiceHost');
   const shade: TypeshadeLanguageService = withoutCompiler(
     withProgramNames(
-      createTypeshadeLanguageService({
-        readDocument: (uri) => sync?.readDocument(uri),
-        ambientLibUri: options.ambientLibUri,
+      onFirstUse(() => {
+        log('[typeshade] TypeShade service created');
+        return createTypeshadeLanguageService({
+          readDocument: (uri) => sync?.readDocument(uri),
+          ...ambientLibOf(syncHost, options.ambientLibUri, log),
+        });
       }),
     ),
     {
@@ -176,7 +218,7 @@ export function decorate(
   );
   sync = new DocumentSync(
     (fileName, text) => textHasDirective(typescript, fileName, text),
-    syncHostOf(info, options.readFrom ?? 'languageServiceHost'),
+    syncHost,
     shade,
   );
   /** Tells the editor to ask for diagnostics again. One function for the project, so that a start

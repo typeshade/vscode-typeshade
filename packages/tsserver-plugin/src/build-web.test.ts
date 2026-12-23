@@ -16,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
+import { WEB_AMBIENT_LIB_PATH } from './ambient-paths.js';
 import {
   BROKEN,
   CLEAN,
@@ -31,6 +32,7 @@ import { DRIVER } from './web-driver.js';
 
 const WEB_BUNDLE = fileURLToPath(new URL('../dist/index.web.js', import.meta.url));
 const DESKTOP_BUNDLE = fileURLToPath(new URL('../dist/index.js', import.meta.url));
+const AMBIENT_LIB = fileURLToPath(new URL('../dist/lib.typeshade.d.ts', import.meta.url));
 const WASM = fileURLToPath(new URL('../dist/tsc.wasm.gz', import.meta.url));
 /** Any file inside this repository resolves the workspace's own `typescript`, which is the
  *  stand-in for the instance a real host hands the plugin. */
@@ -308,6 +310,44 @@ describe('the web bundle while its compiler starts', () => {
     );
     const output = await drive({ ...semantic, wasm, cases: shaders });
     expect(codesOf(output.results[0], '/p/a.shade.ts')).toEqual([8004]);
+  });
+});
+
+describe('a builtin of the web bundle (compiler change 0201)', () => {
+  const SHADER = `"use typeshade"\nexport function f(): vec4 {\n  return vec4(1.)\n}\n`;
+  const definitionWith = async (serverOnly: Record<string, string>) => {
+    const output = await drive({
+      kind: 'web',
+      mode: 'semantic',
+      stripGlobals: true,
+      cases: [
+        {
+          name: 'go to definition on vec4',
+          files: { '/p/a.shade.ts': SHADER },
+          serverOnly,
+          diagnosticsOf: ['/p/a.shade.ts'],
+          probes: [{ file: '/p/a.shade.ts', find: 'vec4(1.)', delta: 1 }],
+        },
+      ],
+    });
+    const [result] = output.results as (CaseResult & {
+      definition: ({ definitions: { fileName: string; textSpan: { start: number } }[] } | null)[];
+    })[];
+    return result.definition[0]?.definitions ?? [];
+  };
+
+  it('lands on its declaration in the file the extension serves, the file the build wrote', async () => {
+    // The web bundle composes the text itself, so this also holds the two builds to one text.
+    const text = readFileSync(AMBIENT_LIB, 'utf8');
+    const [found, ...more] = await definitionWith({ [WEB_AMBIENT_LIB_PATH]: text });
+    expect(more).toEqual([]);
+    expect(found.fileName).toBe(WEB_AMBIENT_LIB_PATH);
+    const line = text.lastIndexOf('\n', found.textSpan.start) + 1;
+    expect(text.slice(line, found.textSpan.start)).toBe('declare function ');
+  });
+
+  it('has no location where the file cannot be read, as on a page that is not isolated', async () => {
+    expect(await definitionWith({})).toEqual([]);
   });
 });
 
