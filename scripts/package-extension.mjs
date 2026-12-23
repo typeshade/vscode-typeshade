@@ -35,6 +35,11 @@
 //                         JavaScript the bundles carry. The compiler reads the version there, and
 //                         finds the native program from there (`scripts/build.mjs`).
 //
+//   plugin lib.typeshade.d.ts, plugin tsconfig.json
+//                         the ambient library, where a definition of an ambient name opens (the
+//                         compiler's changes 0143 and 0201): beside `index.js` on the desktop, and
+//                         what the web entry serves on the web
+//
 // In a desktop package only:
 //
 //   dist/extension.js     the extension's bundle, which the manifest's `main` names
@@ -42,9 +47,6 @@
 //                         the Canvas tab's webview script, which the panel loads by its own uri;
 //                         the webview's `localResourceRoots` is this one directory
 //   plugin index.js       the CommonJS bundle the desktop tsserver requires, named by `main`
-//   plugin lib.typeshade.d.ts
-//                         the ambient library beside `index.js`, where a definition of an ambient
-//                         name opens (the compiler's change 0143)
 //   node_modules/@typescript/typescript-<platform>/
 //                         TypeScript's native program for this platform, as npm has it
 //
@@ -224,7 +226,9 @@ function stage(target) {
     copy(join(pkg, 'dist/extension.js'), join(dir, 'dist/extension.js'));
     copy(join(pkg, 'dist/webview/canvas.js'), join(dir, 'dist/webview/canvas.js'));
     copy(join(pluginPkg, 'dist/index.js'), join(pluginDir, 'index.js'));
-    copy(join(pluginPkg, 'dist/lib.typeshade.d.ts'), join(pluginDir, 'lib.typeshade.d.ts'));
+  }
+  for (const file of ['lib.typeshade.d.ts', 'tsconfig.json']) {
+    copy(join(pluginPkg, 'dist', file), join(pluginDir, file));
   }
   for (const file of ['README.md', 'CHANGELOG.md']) copy(join(pkg, file), join(dir, file));
   for (const file of ['LICENSE', 'NOTICE']) copy(join(root, file), join(dir, file));
