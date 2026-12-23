@@ -19,13 +19,8 @@ describe('the marketplace', () => {
     expect(marketplace.plugins.map((p) => p.name)).toEqual(['typeshade']);
   });
 
-  it('takes the plugin from a full commit of this repository', () => {
+  it('takes the plugin from the npm package @typeshade/mcp', () => {
     const [{ source }] = marketplace.plugins;
-    expect(source).toEqual({
-      source: 'git-subdir',
-      url: 'https://github.com/typeshade/vscode-typeshade.git',
-      path: 'plugins/typeshade',
-      sha: expect.stringMatching(/^[0-9a-f]{40}$/),
-    });
+    expect(source).toEqual({ source: 'npm', package: '@typeshade/mcp' });
   });
 });
