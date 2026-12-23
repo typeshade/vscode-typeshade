@@ -291,6 +291,12 @@ effect in every tsserver-based tool, with no plugin change at all.
 
 ## 6. Publishing
 
+**Removed by compiler change 0212 (D8 step 1): this repository has no `publish-mcp.yml`, and
+nothing here publishes `@typeshade/mcp`.** The package moves to `typeshade/typeshade`, whose
+`publish.yml` will publish it. Push no `mcp-v` tag here: a tag on an old commit would still run the
+old workflow, while npm still names it as a trusted publisher. The rest of this section records how
+versions 0.1.0 to 0.2.0 were published.
+
 **Decided 2026-09-23: `@typeshade/mcp` publishes before the compiler's 0.1.0** (§8, item 1).
 Unlike the tsserver plugin, it does not have to wait for the compiler: the bundle carries the
 compiler, and its dependencies are all on npm. The other two packages stay private.
@@ -312,7 +318,7 @@ compiler, and its dependencies are all on npm. The other two packages stay priva
 
 Each carries an SLSA provenance attestation that `npm audit signatures` verifies.
 
-`.github/workflows/publish-mcp.yml` publishes it, in the shape `docs/design.md` §7 sets for this
+`.github/workflows/publish-mcp.yml` published them, in the shape `docs/design.md` §7 sets for this
 repository's npm packages, after the compiler's own `publish.yml`:
 
 - **A pushed tag `mcp-v` and the version is the trigger**, `mcp-v0.1.1` for the version in
@@ -407,16 +413,6 @@ Staged publishing, where a maintainer approves each release with 2FA before it g
 the first release but not replace the token for it. A trusted publisher limited to staging, with
 the publish step switched to `npm stage publish`, would make every later release wait for that
 approval.
-
-Renaming `publish-mcp.yml` breaks trusted publishing, because the registered publisher names the
-file. A later release is a version bump merged to `main`, then the tag `mcp-v` and the new
-version on that commit, pushed:
-
-```sh
-git fetch origin main
-git tag mcp-v0.1.2 origin/main
-git push origin mcp-v0.1.2
-```
 
 ## 7. Measured
 

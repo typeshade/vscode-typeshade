@@ -30,7 +30,6 @@ coding agents.
 | Design document                  | done, [`docs/design.md`](./docs/design.md)           |
 | TypeScript server plugin         | done, tested against a real tsserver                 |
 | MCP server (`@typeshade/mcp`)    | done, tested over stdio with the official MCP client |
-| MCP server publish workflow      | done; 0.2.0 published from the tag `mcp-v0.2.0`      |
 | Skill and Claude Code plugin     | done; the server entry runs the npm package          |
 | VS Code extension and preview    | done, tested in a real VS Code                       |
 | Debug adapter (`typeshade` type) | after the compiler's stepping engine lands           |
