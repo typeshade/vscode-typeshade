@@ -58,7 +58,8 @@ Four properties of that service decide almost everything below.
    `experimentalDecorators: true`, `strictPropertyInitialization: false`, and the ambient
    vocabulary arrives as one virtual file under the uri `typeshade:shade.d.ts`
    (`AMBIENT_LIB_URI`), whose text is the `SHADE_DTS` string from
-   `src/language-service/ambient.ts`.
+   `src/language-service/ambient.ts`. Where the plugin finds its library file, the text is
+   `AMBIENT_LIB_FILE_TEXT`: the same declarations under six header lines (§3).
 2. **`lib: []` is required, not preferred.** `SHADE_DTS` declares its own `Array`, `Function`,
    `Object`, `Math` and `Pick` stand-ins, because a `"use typeshade"` file is not a JavaScript
    program. Dropped into a program that also loads the standard library it collides head-on: 19

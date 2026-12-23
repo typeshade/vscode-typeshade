@@ -124,3 +124,13 @@ describe('the extension manifest', () => {
     ).toBe(true);
   });
 });
+
+describe('the notice every package carries', () => {
+  it('holds each third-party section of the pinned compiler, which the bundles contain', () => {
+    const root = join(HERE, '../../..');
+    const compiler = readFileSync(join(root, 'vendor/typeshade/NOTICE'), 'utf8');
+    const thirdParty = compiler.slice(compiler.indexOf('-'.repeat(80)));
+    expect(thirdParty).toContain('World Wide Web Consortium');
+    expect(readFileSync(join(root, 'NOTICE'), 'utf8')).toContain(thirdParty);
+  });
+});
