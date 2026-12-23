@@ -1,12 +1,11 @@
 // === The build: esbuild, not tsc ===
 //
-// The two desktop artifacts are CommonJS bundles, because tsserver `require`s a plugin and the VS Code
-// extension host loads the extension's `main` the same way. The MCP server is an ES module that an MCP
-// client runs under node. All three carry the compiler: it is a pinned submodule rather than an
-// installed dependency until it publishes (`docs/design.md` §2). `tsc` does the type-checking and
-// emits nothing. The web artifacts are described where they are built: the web plugin, an ES module
-// for a browser worker, and the extension's web entry, a small CommonJS stub for the web extension
-// host.
+// The two desktop artifacts are CommonJS bundles, because tsserver `require`s a plugin and the VS
+// Code extension host loads the extension's `main` the same way. Both carry the compiler: it is a
+// pinned submodule rather than an installed dependency until it publishes (`docs/design.md` §2).
+// `tsc` does the type-checking and emits nothing. The web artifacts are described where they are
+// built: the web plugin, an ES module for a browser worker, and the extension's web entry, a small
+// CommonJS stub for the web extension host.
 //
 // The compiler asks TypeScript 7.1, which is JavaScript that starts a program of its own. The bundles
 // differ in how they get the two:
@@ -17,16 +16,8 @@
 //               `modules.typescript`, the classic instance tsserver hands the plugin
 //               (`packages/tsserver-plugin/src/directive.ts`).
 //   web plugin  The JavaScript is INLINED, and the program is a wasm build that the plugin loads.
-//   MCP server  Both are EXTERNAL: the server is an npm package, so npm installs `typescript` and
-//               its native program beside it. The MCP SDK and zod are external too: the SDK's own
-//               build carries ajv, ajv-formats and three of ajv's dependencies, and a bundle of that
-//               would republish their code without their license notices. Installed by npm, each
-//               package keeps its own, and the bundle holds only the compiler and this repository,
-//               both under the LICENSE the publish copies in (`docs/agents.md` §3.6). It is an ES
-//               module because TypeScript 7.1 is one, which `require` takes only from Node 20.19.
 
 import { build } from 'esbuild';
-import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -341,39 +332,6 @@ built.push(
       platform: 'browser',
       format: 'cjs',
       target: 'es2022',
-    },
-  }),
-);
-
-/** The compiler the bundles carry, as `version (commit)`, for the MCP server to report: an agent
- *  told which commit it is talking to can tell a language change from its own mistake. The
- *  commit is read from the submodule's checkout, and a build outside git says so rather than
- *  failing. */
-function compilerVersion() {
-  const vendor = join(root, 'vendor/typeshade');
-  const { version } = JSON.parse(readFileSync(join(vendor, 'package.json'), 'utf8'));
-  let commit = 'unknown commit';
-  try {
-    commit = execFileSync('git', ['-C', vendor, 'rev-parse', '--short', 'HEAD'], {
-      encoding: 'utf8',
-    }).trim();
-  } catch {
-    // Not a git checkout (an unpacked source archive): the version alone is still true.
-  }
-  return `${version} (${commit})`;
-}
-
-const mcpPackage = JSON.parse(readFileSync(join(root, 'packages/mcp-server/package.json'), 'utf8'));
-
-built.push(
-  await bundle({
-    entry: 'packages/mcp-server/src/index.ts',
-    outfile: 'packages/mcp-server/dist/index.js',
-    external: ['typescript', '@modelcontextprotocol/server', 'zod'],
-    base: { ...shared, platform: 'node', format: 'esm', target: 'node20' },
-    define: {
-      __TYPESHADE_MCP_VERSION__: JSON.stringify(mcpPackage.version),
-      __TYPESHADE_COMPILER__: JSON.stringify(compilerVersion()),
     },
   }),
 );

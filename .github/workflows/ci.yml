@@ -4,8 +4,8 @@ name: ci
 # steps so a failure names itself in the job summary rather than hiding behind one script. On a
 # pull request, `compiler-bump` also checks what a move of the compiler pin owes this repository.
 #
-# A pull request that changes only documents (a `.md` file outside `packages/` and `plugins/`,
-# whose Markdown ships in a package) runs the two required jobs, which read documents (the prose
+# A pull request that changes only documents (a `.md` file outside `packages/`, whose Markdown
+# ships in a package) runs the two required jobs, which read documents (the prose
 # check, the tests, `compiler-changes.md`), and skips `electron`, `desktop` and
 # `web`, which test the packaged extension and read none. `scope` decides; a push, a dispatch and a
 # release run every job.
@@ -62,7 +62,7 @@ jobs:
           while IFS= read -r f; do
             [ -z "$f" ] && continue
             case "$f" in
-              packages/*|plugins/*) code=true ;;
+              packages/*) code=true ;;
               *.md) ;;
               *) code=true ;;
             esac

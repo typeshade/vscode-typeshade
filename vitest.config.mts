@@ -1,4 +1,4 @@
-// Tests live beside the code they cover, in each package's own `src/`.
+// Tests live beside the code they cover, in each package's own `src/` and in `scripts/`.
 //
 // Named `.mts` because `vitest/config` is ESM only and the root package is not an ESM package.
 import { fileURLToPath } from 'node:url';
@@ -27,7 +27,7 @@ export default defineConfig({
     ],
   },
   test: {
-    include: ['packages/*/src/**/*.test.ts'],
+    include: ['packages/*/src/**/*.test.ts', 'scripts/**/*.test.ts'],
     // A tsserver-level test spawns a real `tsserver.js` and drives its protocol over stdio, so
     // the default 5 s is too tight for the first request of a run, which pays for the server's
     // own start-up plus the first program build.
