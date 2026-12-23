@@ -1,4 +1,4 @@
-// === The three cases that say the TypeScript server plugin loaded and answered ===
+// === The cases that say the TypeScript server plugin loaded and answered ===
 //
 // The plugin is the one part of this extension that is not extension code, and the only thing
 // that loads it is the manifest's `typescriptServerPlugins` entry, so no unit test can show that
@@ -20,7 +20,7 @@ import type { Register } from './harness.js';
 const SETTLE_MS = 5_000;
 
 /**
- * Registers the three plugin cases, in the order they must run.
+ * Registers the plugin cases, in the order they must run.
  *
  * @param test - the suite's `test`.
  */
@@ -91,6 +91,47 @@ export function registerPluginCases(test: Register): void {
     // TS1206 on the decorator and TS2304 on `f32` are gone, which is the replacement itself.
     assert.deepEqual(
       diagnostics.filter((d) => d.code === 1206),
+      [],
+    );
+  });
+
+  test('F12 on a builtin lands on its declaration in the ambient library, which is clean', async () => {
+    // Compiler change 0201. The desktop opens the file beside the plugin, and the web the same
+    // text from the extension's read-only file system (`src/ambient-files.ts`).
+    const document = await open('hello.shade.ts');
+    const at = document.positionAt(document.getText().indexOf('vec4(tint') + 1);
+    const deadline = Date.now() + 60_000;
+    let found: (vscode.Location | vscode.LocationLink)[] = [];
+    while (found.length === 0 && Date.now() < deadline) {
+      await delay(250);
+      found =
+        (await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>(
+          'vscode.executeDefinitionProvider',
+          document.uri,
+          at,
+        )) ?? [];
+    }
+    assert.equal(found.length, 1, `${found.length} definitions of vec4(…)`);
+
+    const editor = vscode.window.activeTextEditor;
+    assert.ok(editor, 'no editor');
+    editor.selection = new vscode.Selection(at, at);
+    await vscode.commands.executeCommand('editor.action.revealDefinition');
+    const landed = await waitFor(() => {
+      const active = vscode.window.activeTextEditor;
+      return active?.document.uri.path.endsWith('/lib.typeshade.d.ts') ? active : undefined;
+    }, 60_000);
+    assert.ok(landed, 'F12 did not open lib.typeshade.d.ts');
+    assert.equal(
+      landed.document.uri.scheme,
+      vscode.env.uiKind === vscode.UIKind.Web ? 'typeshade-ambient' : 'file',
+    );
+    const line = landed.document.lineAt(landed.selection.active.line).text;
+    assert.ok(/^declare function vec4\b/.test(line), `F12 landed on ${line}`);
+
+    await delay(SETTLE_MS);
+    assert.deepEqual(
+      vscode.languages.getDiagnostics(landed.document.uri).map((d) => String(d.code)),
       [],
     );
   });

@@ -11,12 +11,8 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type ts from 'typescript';
+import { AMBIENT_LIB } from './ambient-paths.js';
 import { createPlugin } from './plugin.js';
-
-/** The ambient library the build writes beside this bundle, `lib.typeshade.d.ts` (the
- *  compiler's changes 0143 and 0201, `scripts/build.mjs`). The service reports a definition in
- *  the ambient library at this path, and tsserver opens it as an ordinary file. */
-const AMBIENT_LIB = 'lib.typeshade.d.ts';
 
 const NATIVE_PACKAGE = `@typescript/typescript-${process.platform}-${process.arch}`;
 
@@ -60,6 +56,8 @@ function unchecked(reason: string): string {
  *   in tsserver's own form, with forward slashes, because tsserver opens it by that name.
  */
 export function init(modules: { readonly typescript: typeof ts }): ts.server.PluginModule {
+  // Beside this bundle, where `scripts/build.mjs` writes it. The service reports a definition in
+  // the ambient library at this path, and tsserver opens it as an ordinary file.
   const path = join(dirname(fileURLToPath(import.meta.url)), AMBIENT_LIB);
   return createPlugin(modules, {
     unchecked,
