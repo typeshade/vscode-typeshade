@@ -12,7 +12,7 @@
         "source": "git-subdir",
         "url": "https://github.com/typeshade/vscode-typeshade.git",
         "path": "plugins/typeshade",
-        "sha": "0144178f6af070f76b509e0d432821330a455646"
+        "sha": "5fe11f654647cbc5c06a5193d81ca59e6d6fa299"
       },
       "description": "Write \"use typeshade\" shaders with an agent: a skill that teaches the language, and an MCP server that answers from TypeShade's own compiler (diagnostics, WGSL and GLSL output, navigation, vocabulary, a CPU run of a shader).",
       "homepage": "https://typeshade.dev",
