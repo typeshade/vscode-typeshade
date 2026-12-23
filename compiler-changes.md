@@ -292,7 +292,8 @@ id first, then the pull request that did the work.
   items 7, 8, 9(b), 10 and 12 of "Go to definition": the desktop plugin passes
   `AMBIENT_LIB_FILE_TEXT` only when the file beside it holds that text, the web extension serves the
   file from the scheme `typeshade-ambient`, and a project that holds only that file builds no
-  TypeShade service. The pin `20489de` holds typeshade#2736, #2750 and #2888.
+  TypeShade service. The pin `20489de` holds typeshade#2736, #2750 and #2888. Handled
+  in #83.
 
 This adoption updates the compiler source pin and documentation. Publishing extension or npm
 packages is a separate release; this record does not claim publication.
