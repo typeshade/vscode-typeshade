@@ -34,10 +34,9 @@ name: publish-mcp
 # registers on npmjs.com naming this repository and this file, and falls back to a token in
 # .npmrc, which the publish step writes from the secret when it is set. npm registers a publisher
 # only for a package that already exists, so the first release goes through the token
-# (docs/agents.md §6). The publisher is registered now, but npm still refuses the exchange for
-# this repository: GitHub gives repositories created after 2026-07-15 an immutable OIDC subject,
-# which npm does not match yet (npm/cli#9969), so the token is what publishes until the dry run
-# says otherwise. Trusted publishing needs npm 11.5.1 or newer, and the runner's bundled npm is
+# (docs/agents.md §6). Trusted publishing uploaded 0.2.0 on 2026-12-23, after the publisher was
+# registered again. When the exchange answers `package not found`, register it again (§6).
+# Trusted publishing needs npm 11.5.1 or newer, and the runner's bundled npm is
 # 10.x, so the job upgrades it.
 #
 # RENAMING THIS FILE BREAKS TRUSTED PUBLISHING, because the registered publisher names it.

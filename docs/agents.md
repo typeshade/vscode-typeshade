@@ -303,6 +303,13 @@ compiler, and its dependencies are all on npm. The other two packages stay priva
   ([run 35851490904](https://github.com/typeshade/vscode-typeshade/actions/runs/35851490904)),
   the first run of the tag trigger.
 
+**Published 2026-12-23:**
+
+- **0.2.0**, the compiler at `6cc14c4e`, from the tag `mcp-v0.2.0` on `8590d7ea`
+  ([run 51243994339](https://github.com/typeshade/vscode-typeshade/actions/runs/51243994339)), the
+  first version that trusted publishing uploaded. The package on `main` has other contents under
+  the same version since #79, so the next release needs a new version.
+
 Each carries an SLSA provenance attestation that `npm audit signatures` verifies.
 
 `.github/workflows/publish-mcp.yml` publishes it, in the shape `docs/design.md` §7 sets for this
@@ -327,9 +334,9 @@ repository's npm packages, after the compiler's own `publish.yml`:
 - **The job that can publish runs no dependency code.** The `publish` job is the only one with
   `id-token: write`. It installs nothing, and uploads the tarball `pack` tested with
   `npm publish --provenance --access public`.
-- **The token is the fallback, and for now the credential.** npm tries trusted publishing first
+- **Trusted publishing is the credential, and the token is the fallback.** npm tries trusted publishing first
   and falls back to the token in `.npmrc` without a word, so a publish log cannot show which one
-  published. Trusted publishing does not authenticate this repository yet (below).
+  published. Trusted publishing authenticates this repository since 2026-12-23 (below).
 - **A manual run never uploads.** `workflow_dispatch` runs every step and ends in
   `npm publish --dry-run`. npm refuses a dry run of a version it already has, so dispatch it on
   the branch that bumps the version. npm exchanges the `id-token` before it looks at
@@ -352,10 +359,9 @@ release needs a token:
    GitHub Actions, organization `typeshade`, repository `vscode-typeshade`, workflow
    `publish-mcp.yml`, no environment. Under allowed actions, let it publish directly: npm always
    allows `npm stage publish`, and the workflow runs `npm publish`. Registering a publisher
-   needs two-factor authentication on the account, which npm offers to set up on the spot. Leave
-   publishing access at the option that accepts a token that bypasses 2FA: the stricter one
-   refuses the token, which is the only credential that publishes while npm/cli#9969 is open
-   (below). The compiler's `RELEASING.md` §0 walks the same screens for `typeshade`.
+   needs two-factor authentication on the account, which npm offers to set up on the spot. Publishing
+   access can move to the stricter option, which refuses such tokens, since 0.2.0 went out through
+   the publisher (below). The compiler's `RELEASING.md` §0 walks the same screens for `typeshade`.
 
 Steps 1 and 2 were done on 2026-09-23. The first attempt was refused with
 `E403 ... granular access token with bypass 2fa enabled is required to publish packages`, since
@@ -363,35 +369,31 @@ that token did not bypass 2FA, and nothing was uploaded. A token that does, put 
 secret, and a re-run of the failed job published the same tested tarball. Step 3 was done the
 same day, after 0.1.1, so 0.1.1 went out on the token as well.
 
-**Trusted publishing does not authenticate this repository yet.** With the publisher
-registered, the dry run of 0.1.2 on 2026-09-23 still got `POST 404` from
-`/-/npm/v1/oidc/token/exchange/package/@typeshade%2fmcp`, with
-`OIDC token exchange error - package not found`, for a package that exists
-([run 35857267199](https://github.com/typeshade/vscode-typeshade/actions/runs/35857267199)).
-GitHub gives repositories created after 2026-07-15 an
-[immutable OIDC subject](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/),
-`repo:owner@id/repo@id:...`, and npm's exchange does not match it yet
-([npm/cli#9969](https://github.com/npm/cli/issues/9969), open since 2026-09-14). This
-repository was created on 2026-09-14 and the compiler's on 2026-09-07, so both are affected.
-The reports so far say a repository cannot switch back to the old subject: the setting accepts
-the change and keeps its value. Until npm fixes the exchange:
+**Trusted publishing authenticates this repository since 2026-12-23.** The publisher registered in
+September never did: npm answered `POST 404`, `OIDC token exchange error - package not found`, for a
+package that exists, in the dry runs of 2026-09-23 and 2026-12-23. The publish of 0.2.0 then fell back
+to the token, and npm refused that with `E404` on the `PUT`. The owner registered the publisher
+again on npmjs.com, with the same fields, and a re-run of the publish job alone uploaded the tested
+tarball. Inferred, not confirmed: the September registration did not match the
+[immutable OIDC subject](https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens/)
+of a repository created after 2026-07-15 ([npm/cli#9969](https://github.com/npm/cli/issues/9969)),
+and a new registration does. So when the exchange answers `package not found`, register the
+publisher again before anything else.
 
-- The token publishes, so the secret stays, and publishing access has to accept a token that
-  bypasses 2FA (step 3).
-- A dry run on a version bump says when that changes, because its warning goes away. Then the
-  fallback comes out of the workflow, and publishing access can refuse such tokens.
+npm shows a new version some minutes after the publish job ends: the version first, and its
+tarball about five minutes later for 0.2.0. An install in between ends with `E404`.
 
 **Which credential published a version is in the registry.** Each version in
 `https://registry.npmjs.org/@typeshade%2fmcp` has an `_npmUser`. For 0.1.0 and 0.1.1 it is the
-account that owns the token. A version that trusted publishing uploaded has `GitHub Actions`
-there instead, with a `trustedPublisher` entry.
+account that owns the token. 0.2.0, which trusted publishing uploaded, has `GitHub Actions`
+there, with a `trustedPublisher` entry.
 
 The secret is the organization's, and the compiler's workflow reads it too. Delete it only once
 both packages publish through trusted publishing.
 
-**The token has a deadline: January 2027.** Until npm/cli#9969 is fixed it is the only
-credential that publishes from either repository, so the deadline holds for every release, not
-only the first. In CI nobody can type a one-time password, so the token has to bypass two-factor
+**The token has a deadline: January 2027.** `@typeshade/mcp` does not need it any more. It
+matters for a first release of a new package, and for the compiler until a release of it goes out
+through trusted publishing. In CI nobody can type a one-time password, so the token has to bypass two-factor
 authentication, and npm is retiring such tokens.
 
 - Since 2026-07-31 such a token needs an interactive 2FA challenge to change a package's access,
