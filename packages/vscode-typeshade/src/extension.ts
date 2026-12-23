@@ -63,7 +63,7 @@ export function activate(context: vscode.ExtensionContext): TypeshadeApi {
     if (document.languageId !== 'typescript' && document.languageId !== 'typescriptreact') {
       return false;
     }
-    if (!isTypeshadeSource(document.getText(), uri)) {
+    if (!isTypeshadeSource(document.getText())) {
       model.closeDocument(uri);
       return false;
     }

@@ -42,12 +42,25 @@
     // The compiler is a pinned submodule until it publishes (`docs/design.md` §2). These are
     // the specifiers the published package will serve, mapped in ONE place, so the switch to
     // the npm dependency deletes these entries and changes no source file. `scripts/build.mjs`
-    // gives esbuild the same four as aliases.
+    // gives esbuild the same five as aliases.
     "paths": {
       "typeshade": ["./vendor/typeshade/src/index.ts"],
       "typeshade/language-service": ["./vendor/typeshade/src/language-service/index.ts"],
       "typeshade/debug": ["./vendor/typeshade/src/debug.ts"],
-      "typeshade/runtime": ["./vendor/typeshade/src/runtime.ts"]
+      "typeshade/runtime": ["./vendor/typeshade/src/runtime.ts"],
+      "typeshade/wasm": ["./vendor/typeshade/src/wasm.ts"],
+      // The compiler's sources import TypeScript 7.1 by subpath, and `typescript` here is the
+      // classic one (`docs/design.md` §2). A `paths` entry names a file, so each subpath that the
+      // compiler imports has its own; the names are the `exports` of `typescript-7`.
+      "typescript/sync": ["./node_modules/typescript-7/dist/api/sync/api.d.ts"],
+      "typescript/fs": ["./node_modules/typescript-7/dist/api/fs.d.ts"],
+      "typescript/wasm": ["./node_modules/typescript-7/dist/wasm/index.d.ts"],
+      "typescript/ast": ["./node_modules/typescript-7/dist/ast/index.d.ts"],
+      "typescript/ast/is": ["./node_modules/typescript-7/dist/ast/is.d.ts"],
+      "typescript/ast/factory": ["./node_modules/typescript-7/dist/ast/factory.generated.d.ts"],
+      "typescript/ast/utils": ["./node_modules/typescript-7/dist/ast/utils.d.ts"],
+      "typescript/ast/scanner": ["./node_modules/typescript-7/dist/ast/scanner.d.ts"],
+      "typescript/package.json": ["./node_modules/typescript-7/package.json"]
     }
   }
 }

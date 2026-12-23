@@ -10,9 +10,8 @@
 // type-checking and through an esbuild alias for the bundle, so the day `typeshade` is on npm
 // this file does not change at all.
 
-// `USE_TYPESHADE`, the exact string, rather than `hasUseTypeshadeDirective`, the predicate: a
-// predicate carries its own `SyntaxKind` table and the plugin's nodes come from tsserver's
-// TypeScript, not from this bundle's. `directive.ts` says what that cost when it was not obeyed.
+// `USE_TYPESHADE`, the exact string, rather than `hasUseTypeshadeDirective`, the predicate, which
+// scans a file's text: tsserver has already parsed the file, and `directive.ts` reads that.
 export { USE_TYPESHADE } from 'typeshade';
 export { createTypeshadeLanguageService } from 'typeshade/language-service';
 

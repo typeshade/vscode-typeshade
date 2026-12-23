@@ -1,10 +1,14 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import {
   TARGETS,
   hostTarget,
   localVersion,
+  nativePackage,
   packCommand,
   readOptions,
+  requirePackable,
   vsixName,
 } from '../../../scripts/package-options.mjs';
 
@@ -54,6 +58,36 @@ describe("the machine's own target", () => {
     expect(() => hostTarget({ platform: 'freebsd', arch: 'x64', alpine: false })).toThrow(
       'no package for freebsd-x64',
     );
+  });
+});
+
+describe("TypeScript's native program for a target", () => {
+  const lock = JSON.parse(
+    readFileSync(fileURLToPath(new URL('../../../package-lock.json', import.meta.url)), 'utf8'),
+  ) as { packages: Record<string, { version: string; integrity?: string }> };
+
+  it('is in package-lock.json for every desktop target, at the version of typescript-7', () => {
+    const { version } = lock.packages['node_modules/typescript-7'];
+    for (const target of TARGETS.filter((each) => each !== 'web')) {
+      const native = lock.packages[`node_modules/${nativePackage(target)}`];
+      expect(native?.version, target).toBe(version);
+      expect(native.integrity, target).toMatch(/^sha512-/);
+    }
+    // `@typeshade/mcp` asks the same one, and so does the wasm build of the web package.
+    expect(lock.packages['node_modules/@typescript/typescript-wasip1-wasm'].version).toBe(version);
+    expect(lock.packages['packages/mcp-server/node_modules/typescript'].version).toBe(version);
+  });
+
+  it("takes npm's name for it", () => {
+    expect(nativePackage('alpine-arm64')).toBe('@typescript/typescript-linux-arm64');
+    expect(nativePackage('linux-armhf')).toBe('@typescript/typescript-linux-arm');
+    expect(nativePackage('win32-x64')).toBe('@typescript/typescript-win32-x64');
+  });
+
+  it('is not packed on Windows for a system with an executable bit', () => {
+    expect(() => requirePackable('darwin-arm64', 'win32')).toThrow('packed on Linux or macOS');
+    for (const target of ['win32-x64', 'web']) requirePackable(target, 'win32');
+    for (const target of TARGETS) requirePackable(target, 'linux');
   });
 });
 

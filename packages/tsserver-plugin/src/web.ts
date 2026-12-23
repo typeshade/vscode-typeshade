@@ -12,9 +12,43 @@
 // (`Project.readFile` is `projectService.host.readFile`), so the desktop entry keeps
 // `languageServiceHost.readFile` and nothing about it changes. This module must stay free of
 // Node imports: a browser bundle has no `process`, `Buffer` or `require`.
+//
+// It also starts the compiler, which on the web is a wasm build (`web-compiler.ts`). VS Code runs a
+// semantic server, a syntax server, or both, each in a worker of its own with a copy of this module.
+// The semantic server starts the compiler, at the first shader. A syntax server beside it does not: a
+// second compiler would cost about 100 MB for the few requests that reach it. A syntax server that is
+// the only one does, and it cannot tell by itself: the page may lack isolation, or a setting may turn
+// the semantic server off. So the extension sends the plugin a configuration, and VS Code gives it to
+// the semantic server when there is one. A syntax server that receives it is alone.
 
 import type ts from 'typescript';
+import type { CompilerStart } from './decorate.js';
 import { createPlugin } from './plugin.js';
+import { wasmCompiler } from './web-compiler.js';
+
+/** The wasm build that the package has beside this file (`scripts/package-extension.mjs`). */
+const WASM = new URL('./tsc.wasm.gz', import.meta.url);
+
+const compiler = wasmCompiler(WASM);
+
+/** What a shader reports when that build does not start. */
+const unchecked = (reason: string): string =>
+  'The TypeShade compiler did not run, so nothing checked this file. It needs ' +
+  `${WASM.href}, which failed: ${reason} Reload the window. If this error stays, check that this ` +
+  'page can reach that file.';
+
+/** Whether the extension's configuration reached this server (`extension.web.ts`). */
+let configured = false;
+
+/** The compiler as a syntax server sees it: absent until the server knows that it is alone. */
+const compilerWhenAlone: CompilerStart = {
+  state: () => (configured ? compiler.state() : 'absent'),
+  start: (settled, log) => {
+    if (configured) compiler.start(settled, log);
+  },
+  failure: () => compiler.failure(),
+  stopped: () => compiler.stopped(),
+};
 
 /**
  * The plugin factory the web tsserver calls.
@@ -23,5 +57,17 @@ import { createPlugin } from './plugin.js';
  * @returns the plugin object, reading files through `serverHost`.
  */
 export default function init(modules: { readonly typescript: typeof ts }): ts.server.PluginModule {
-  return createPlugin(modules, { readFrom: 'serverHost' });
+  const compilerFor = ({ project, config }: ts.server.PluginCreateInfo): CompilerStart => {
+    // A project that opens after the configuration came gets it here, and not through the callback.
+    if ((config as { web?: unknown } | undefined)?.web === true) configured = true;
+    const semantic =
+      project.projectService.serverMode === modules.typescript.LanguageServiceMode.Semantic;
+    return semantic ? compiler : compilerWhenAlone;
+  };
+  return {
+    ...createPlugin(modules, { readFrom: 'serverHost', compiler: compilerFor, unchecked }),
+    onConfigurationChanged: () => {
+      configured = true;
+    },
+  };
 }

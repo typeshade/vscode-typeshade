@@ -42,7 +42,7 @@ describe('the extension manifest', () => {
     // shaders but no open shader, for no benefit. Commands activate implicitly from 1.74; the
     // uri handler the site's Open in VS Code reaches does not (docs/playground-bridge.md §2.2).
     expect(manifest.activationEvents).toEqual(['onLanguage:typescript', 'onUri']);
-    expect(manifest.engines.vscode).toBe('^1.90.0');
+    expect(manifest.engines.vscode).toBe('^1.94.0');
   });
 
   it("declares §4's eight commands, with §4's titles", () => {
@@ -99,7 +99,7 @@ describe('the extension manifest', () => {
     // stage shows; these are the other fields a web declaration could have disturbed.
     expect(manifest.browser).toBe('./dist/web/extension.js');
     expect(manifest.main).toBe('./dist/extension.js');
-    expect(manifest.engines.vscode).toBe('^1.90.0');
+    expect(manifest.engines.vscode).toBe('^1.94.0');
     // The web extension host refuses an ES module, and `type: module` would make node read
     // `dist/extension.js` as one; the `.mjs` extension is the same refusal spelled another way.
     expect(manifest.type).not.toBe('module');

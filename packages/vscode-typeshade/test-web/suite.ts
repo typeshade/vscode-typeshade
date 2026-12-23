@@ -9,8 +9,8 @@
 // It has two halves. What every page must do, isolated or not: the extension activates and says
 // what it found, and every command the manifest contributes is registered and does not throw.
 // What only a cross-origin isolated page on VS Code 1.110 or later can do: run the plugin. That
-// half runs the cases the electron suite runs (`test-shared/plugin-cases.ts`), then hover and an
-// import between two shaders, and elsewhere it is reported as skipped, with the reason, so a run
+// half runs the cases the electron suite runs (`test-shared/plugin-cases.ts`) and an import between
+// two shaders (hover needs the version and not the isolation), and elsewhere it is reported as skipped, with the reason, so a run
 // that never exercised the plugin cannot look like one that did.
 //
 // The page's isolation is not taken from the page alone. `scripts/test-web.mjs` writes what it
@@ -131,10 +131,14 @@ test('registers every command the manifest contributes, and a stub runs without 
 // on a page or a host where the plugin cannot answer.
 registerPluginCases(pluginTest);
 
-pluginTest('hover answers from the compiler, not from TypeScript', async () => {
+// Hover needs no isolation: without it the page has the syntax server alone, and that one starts the
+// compiler when the extension's configuration tells it that it is alone (`tsserver-plugin/src/web.ts`).
+test('hover answers from the compiler, not from TypeScript', async () => {
   // At `vec4`, not at `tint`: TypeScript describes `tint` as `function tint(x: f32): f32` too,
   // printing the names it cannot resolve, so a hover there passes with the plugin removed. On
   // `vec4` TypeScript has only `any`, and the compiler describes the builtin.
+  const api = await activate();
+  if (!api.web.supported) throw new Skip(`VS Code ${vscode.version} does not load the plugin`);
   const document = await open('hello.shade.ts');
   const at = document.positionAt(document.getText().indexOf('vec4(tint') + 1);
   const hover = await hoverText(document.uri, at, 'vec4');

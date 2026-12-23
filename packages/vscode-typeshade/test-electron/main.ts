@@ -23,8 +23,13 @@ const extensionDevelopmentPath = process.env.TYPESHADE_EXTENSION_PATH
   ? resolve(process.env.TYPESHADE_EXTENSION_PATH)
   : packageRoot;
 
+/** The VS Code to run, by version. `TYPESHADE_VSCODE_VERSION` names one; the default is the newest
+ *  stable. CI also runs the oldest that the manifest allows. */
+const version = process.env.TYPESHADE_VSCODE_VERSION;
+
 async function main(): Promise<void> {
   await runTests({
+    ...(version ? { version } : {}),
     extensionDevelopmentPath,
     // The built suite, not its source: the host loads it with `require`, and it has to be one
     // CommonJS file with `vscode` left external, which is what `scripts/build.mjs` produces.

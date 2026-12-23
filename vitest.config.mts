@@ -19,7 +19,11 @@ export default defineConfig({
       },
       { find: 'typeshade/debug', replacement: vendor('./vendor/typeshade/src/debug.ts') },
       { find: 'typeshade/runtime', replacement: vendor('./vendor/typeshade/src/runtime.ts') },
+      { find: 'typeshade/wasm', replacement: vendor('./vendor/typeshade/src/wasm.ts') },
       { find: /^typeshade$/, replacement: vendor('./vendor/typeshade/src/index.ts') },
+      // The compiler's own imports of TypeScript 7.1, always by subpath. The bare `typescript` is
+      // the classic one, which the plugin and its tests use (`docs/design.md` §2).
+      { find: /^typescript\/(.+)$/, replacement: 'typescript-7/$1' },
     ],
   },
   test: {

@@ -1,6 +1,6 @@
 # TypeShade in the editor: architecture and decisions
 
-Status: **proposal** for review. The pinned compiler is `typeshade/typeshade` at `7f4317a9`
+Status: **proposal** for review. The pinned compiler is the commit of `vendor/typeshade`, past TypeScript 7.1 since #79; before that it was `7f4317a9`
 (2026-12-21, 07:04 UTC). The move from `3e1e8420` (2026-10-27 UTC) changes one row of §3:
 `getDefinitionAndBoundSpan` answers a built-in name with its declaration in
 `lib.typeshade.d.ts`, which the plugin writes and names through the host field `ambientLibUri`
@@ -38,8 +38,8 @@ and §10 item 8 place the language server and this repository's work), its `docs
 ## 0. What exists, on both sides
 
 On the compiler side, the language service is built and tested. `createTypeshadeLanguageService`
-(`src/language-service/service.ts`) owns one `ts.LanguageService` over its own in-memory
-document store (`src/language-service/host.ts`) and answers sixteen methods: document
+(`src/language-service/service.ts`) asks TypeScript 7.1's checker about its own in-memory
+document store (`src/language-service/session/document-store.ts`) and answers sixteen methods: document
 lifecycle, diagnostics, completions, hover, definition, references, document symbols, signature
 help, prepare-rename and rename, semantic tokens, compiled output, and the two position
 conversions. It is exported as the package subpath `./language-service`
@@ -52,8 +52,8 @@ being touched (`docs/language-service-api.md` §8).
 
 Four properties of that service decide almost everything below.
 
-1. **It builds its own program, with its own options.** `typeshadeCompilerOptions()` in
-   `src/language-service/host.ts` is `lib: []`, `types: []`, `strict: true`,
+1. **It builds its own program, with its own options.** `TYPESHADE_COMPILER_OPTIONS` in
+   `src/language-service/session/compiler-options.ts` is `noLib: true`, `types: []`, `strict: true`,
    `experimentalDecorators: true`, `strictPropertyInitialization: false`, and the ambient
    vocabulary arrives as one virtual file under the uri `typeshade:shade.d.ts`
    (`AMBIENT_LIB_URI`), whose text is the `SHADE_DTS` string from
@@ -113,7 +113,7 @@ with the version it last stored and calls `openDocument` or `updateDocument` wit
 `getScriptSnapshot(fileName).getText(0, length)` when they differ.
 
 Three rules keep that document set honest, and each exists because of something in the
-service's own host (`src/language-service/host.ts`).
+service's own session (`src/language-service/session/`).
 
 - **A file that loses its directive is closed.** Editing `"use typeshade"` out of a file makes
   it an ordinary TypeScript file, and from the next request the plugin passes it through; if
@@ -179,6 +179,22 @@ An LSP server stays additive. It would be a second adapter over the same service
 with no tsserver, and nothing in this design forecloses it. That is §8 item 4.
 
 ### 1.3 What the two programs cost
+
+**These figures are from before TypeScript 7.1.** The compiler's checker runs outside the plugin
+since #76 (§2). Measured for that issue on 2026-12-22 at the compiler `9a690c4b`, with VS Code
+1.151.1 on Linux x64 and VS Code for the Web in Chromium, two runs or more:
+
+|                                                      | TypeScript 7.1                                     | Before          |
+| ---------------------------------------------------- | -------------------------------------------------- | --------------- |
+| Desktop, open to the first diagnostic                | 4.0 to 5.0 s                                       | 5.0 to 6.0 s    |
+| Desktop, edit to diagnostic, small shader            | 0.34 to 0.37 s                                     | 0.35 to 0.37 s  |
+| Desktop, edit to diagnostic, 73 KB shader            | 2.6 to 5.9 s                                       | 3.0 to 4.5 s    |
+| Desktop memory, two tsservers and the extension host | 0.96 to 0.99 GB, and three children of 23 to 56 MB | 1.32 to 1.35 GB |
+| Web, open to the first diagnostic                    | 8.4 to 10.8 s                                      | 8.1 to 9.3 s    |
+| Web memory, the renderer with all workers            | 0.92 to 1.21 GB                                    | 0.97 to 1.06 GB |
+
+The rest of this section is the earlier measurement. Its argument about the second program holds,
+and its sizes do not.
 
 The measurement, its driver and its harness are in `docs/measurements/two-program-cost/`. It
 runs under node, because tsserver does, in a process that does nothing else, three times per
@@ -274,12 +290,12 @@ could not reach the host's instance at all.
 
 **Decision: by the directive, read off the parsed source file, never by the file name.**
 
-The rule is the compiler's own: `hasUseTypeshadeDirective(sourceFile)`, exported from the
-package root (`src/index.ts`, from `src/compiler/ts/directive.js`), which returns true when any
-top-level statement is an `ExpressionStatement` whose expression is a string literal with the
-exact text `use typeshade` (`src/compiler/ts/directive.ts`). Using the compiler's exported
-predicate rather than a copy is what keeps the editor's answer and the compiler's answer the
-same when the rule changes.
+The rule is the compiler's own: a top-level statement that is the string literal `use typeshade`. The
+compiler exports it as `hasUseTypeshadeDirective(text)` (`src/compiler/ts/directive.ts`), which scans
+the text since TypeScript 7.1. The plugin applies the same rule to the file tsserver has already
+parsed, with tsserver's own TypeScript, and shares the exact string, `USE_TYPESHADE`
+(`packages/tsserver-plugin/src/directive.ts`). The extension and the MCP server have no parsed file
+and ask the compiler.
 
 `.shade.ts` is a convention for what a shader is, and a useful one: it is what the examples are
 named. It is not the rule for that, because the compiler's rule is the directive, and an
@@ -350,7 +366,7 @@ and one module, and a mistake located in an imported file is shown on that file.
 has no place in that program, so the editor is not the place to invent one.
 
 Concretely, the plugin's `readDocument` host hook (`TypeshadeLanguageServiceHost.readDocument`,
-`src/language-service/host.ts`) reads the file through tsserver's host, parses its first
+`src/language-service/service/types.ts`) reads the file through tsserver's host, parses its first
 statements for the directive, and returns the text only when the directive is there. What the
 shader file then reports is the compiler's own diagnostic, once: `TS8072` on the import, which
 TypeScript's `TS2307` for the same module merges into (the compiler's Rule 12.4), reading
@@ -428,54 +444,55 @@ How it is wired:
 - `vendor/typeshade` is a submodule pinned to a commit of `typeshade/typeshade`. CI checks out
   with `submodules: true`.
 - `packages/tsserver-plugin` and `packages/vscode-typeshade` import three package specifiers:
-  `typeshade`, `typeshade/language-service`, and, once PR 4 needs it, `typeshade/debug`. The
+  `typeshade`, `typeshade/language-service`, and, once PR 4 needs it, `typeshade/debug`. The web
+  plugin adds `typeshade/wasm`, which starts the wasm build. The
   workspace root maps them to `vendor/typeshade` through `tsconfig` `paths` for type-checking
   and through an esbuild alias for the bundle, in one place each, so the eventual npm
   dependency deletes three entries and changes no source file. All three are in the pinned
   `exports` (`"./debug": "./src/debug.ts"` since #35), so the switch to npm waits on nothing but
   the compiler publishing.
-- **Both bundles inline `typescript`, and the plugin's copy is a correction PR 3 made.** The
-  extension bundle always inlined it: the VS Code extension host injects only `vscode` and
-  resolves everything else from what the `.vsix` ships, and §4's preview panel runs a
-  `TypeshadeLanguageService` of its own, whose first `require('typescript')` would otherwise
-  throw at runtime in a packaged extension while working perfectly in the development host,
-  where `node_modules` is on disk.
-
-  The plugin bundle marked `typescript` external, on the argument that tsserver hands the plugin
-  its own instance as `modules.typescript` (§1.1 and §3) and a second copy would build nodes a
-  different `ts` cannot recognise. **Half of that is right and the conclusion drawn from it was
-  wrong.** The half that is right is about NODES: every node the plugin reads that came from
-  tsserver must be read with the host's instance, because a `ts.is*` predicate compares
-  `node.kind` against its own module's `SyntaxKind` table.
-  `packages/tsserver-plugin/src/directive.ts` is where that rule now lives. What does not follow
-  is that the bundle needs no `typescript` of its own: the bundled compiler builds a TypeScript
-  program of its own, with `lib: []` and the ambient `SHADE_DTS`, so it requires `typescript` at
-  run time whatever the plugin does, and `external` means node resolves that by walking up from
-  wherever the bundle sits. In this repository it finds the workspace's own copy and everything
-  appears to work; in a packaged `.vsix` it finds nothing.
-
-  A real VS Code is what settled it. `packages/vscode-typeshade/test-electron/` ran the plugin
-  in VS Code 1.137, whose tsserver is TypeScript 6.0.3, against a bundle that resolved 5.6.3:
-  `isExpressionStatement` accepted a node it should not have, the very first `navtree` request
-  died with `Cannot read properties of undefined (reading 'kind')`, and the window then reported
-  no diagnostics at all, on shaders or on plain TypeScript. A suite that asserted only "a shader
-  reports nothing" would have called that a pass, which is why the electron suite checks a plain
-  file with a real TypeScript error first (§6).
-
-  So both bundles carry `typescript`, and every host node is read with `modules.typescript`.
-  Inlining is the choice rather than planting a real `node_modules/typescript` beside each
-  artifact because esbuild drops what is not reached, and one file is easier to reason about
-  than a directory the packaging step has to keep in sync. §1.3 carries the memory it costs, §7
-  the bytes, and §8 item 11 the way to get both back.
-
-- Both bundles are esbuild with `platform: 'node'`, `format: 'cjs'`, `target: 'node20'`, and
+- **Two TypeScripts, and neither is the other's.** The repository installs `typescript` 5.6.3, the
+  classic one, and `typescript-7`, an npm alias for `typescript` 7.1.2, the exact version the
+  compiler depends on.
+  - The classic one is what tsserver is. The plugin uses its types, its tests run its
+    `tsserver.js`, and eslint needs its API. At run time the plugin never uses a copy of its own: it
+    reads every node that came from tsserver with `modules.typescript`, the instance tsserver hands
+    it, because a `ts.is*` predicate compares `node.kind` against its own module's `SyntaxKind`
+    table (`packages/tsserver-plugin/src/directive.ts`). A real VS Code showed what the other way
+    costs: with nodes of TypeScript 6.0.3 and predicates of 5.6.3 the first `navtree` request died,
+    and the window reported nothing on any file. That is why the electron suite checks a plain file
+    with a real TypeScript error first (§6).
+  - TypeScript 7.1 is what the compiler asks. Its sources import subpaths (`typescript/sync`,
+    `typescript/ast`), and the build, the type check and the tests map each to `typescript-7`. The
+    type check itself runs with the `tsc` of 7.1, since the compiler's sources need 5.7 or newer.
+- **TypeScript 7.1 is a program outside the bundle.** Its JavaScript, a client of about 1 MB, is
+  inlined in both desktop bundles and in the web plugin. The checker is a Go program:
+  `@typescript/typescript-<platform>-<arch>`, a native executable of 26 MB that the client starts as
+  a child process, or `@typescript/typescript-wasip1-wasm`, a wasm build of 54 MB that runs inside
+  the process. The owner decided on 2026-12-22 (#76): the native program on the desktop, in one
+  package for each platform (§7), and wasm on the web (§3.1).
+- **How a desktop bundle finds the program.** TypeScript looks for it from its own file,
+  `typescript/lib/getExePath.js`, and inlined that file is the bundle. The build changes that one
+  expression: the bundle resolves `typescript/package.json`, or `typescript-7/package.json` in this
+  repository, takes the one of the version it was built with, and TypeScript's own search goes on
+  from there (`scripts/build.mjs`). The build also makes the client throw, with the system's code,
+  when the system refuses to start the program: node would raise an event that nothing handles. The
+  build fails when a new TypeScript no longer has the text it changes. So a package carries
+  `node_modules/typescript` with the manifest and the licenses, and the native package beside it.
+- **When the program fails.** The service starts a new child and asks again, once. When that one is
+  lost too, or the system refuses to run the program, it throws. The plugin then answers that request
+  with nothing, or for the diagnostics with one TS8081 that names the program, and writes a line to
+  the tsserver log, so plain TypeScript in the same server goes on
+  (`packages/tsserver-plugin/src/compiler-loss.ts`). Nothing in that process then asks the
+  compiler for 5 s, because a failure can itself take seconds, and the time doubles up to 5 minutes
+  while the program goes on failing. After each pause the plugin has the editor ask again, so the
+  error goes when the program is back. A source on which the compiler itself throws gets a TS8081 of
+  its own words and no pause, since the program runs. The extension's preview, entry list and Canvas
+  ask through the same guard, log to the extension host and keep the last output that compiled.
+- **Node 20.16** is what TypeScript's client needs (`process.getBuiltinModule`), so `engines.vscode`
+  is `^1.94.0`, the first VS Code that has it.
+- Both desktop bundles are esbuild with `platform: 'node'`, `format: 'cjs'`, `target: 'node20'`, and
   `vscode` external in the extension's, because the extension host provides it.
-- One measured fact that a reader will otherwise lose a day to: the vendored checkout must
-  resolve the workspace's own `typescript`. With the checkout outside the workspace, `typescript`
-  resolved to a global 7.0.2 install in this container, and the compiler's sources then failed at
-  module evaluation with `ts.SyntaxKind` undefined. Inside `vendor/`, node's upward resolution
-  finds the workspace's pinned 5.6.3 and the same import works. That is the reason the submodule
-  path is inside the repository rather than a sibling checkout.
 
 **How the pin is bumped.** A bump is its own pull request, and it carries: the submodule commit
 moved to a specific SHA of `typeshade/typeshade` `main` (never a branch), the compiler's
@@ -767,7 +784,7 @@ VS Code for the Web must be 1.110.0 or newer.
   1.109.0 because it assumes the plugin does not load, and it does not assert that. 1.95 to 1.108
   were judged from the sources and never run.
 
-`engines.vscode` stays `^1.90.0` (§8 item 10), so a VS Code for the Web older than 1.110 can install
+`engines.vscode` is `^1.94.0` (§8 item 10), so a VS Code for the Web older than 1.110 can install
 the extension. The stub's activation warning is the only safeguard there: it shows once, and says
 which of the two conditions failed. The version case is worded so that it never suggests isolation
 would help, and the version is checked first (`describeEnvironment`, `web-support.ts`). The
@@ -795,29 +812,50 @@ exists and never opens the plugin's `package.json`, so `scripts/package-extensio
 it calls `vsce`: a `main` or `browser` that is not a `./` path to a non-empty file in the stage
 throws, and no `.vsix` is written.
 
-**Two TypeScripts in one worker.** The web bundle carries its own `typescript` (5.6.3, the
-compiler's), for the reason §1.3 gives, and receives the server's in `modules.typescript` (6.0.3 in
-VS Code 1.139.1; the version in 1.110.0 was not recorded). The server's instance is the one every
-tsserver node is read with, and the bundled one is the compiler's alone. That mixed pair passed the
-web suite on 1.139.1 and on 1.110.0. `process.browser` is defined `true` in the web bundle because
-the bundled TypeScript otherwise takes its Node path when a `process.nextTick` and a `require`
-exist, and then calls `os.platform()` through a `require` esbuild stubbed for the browser
-(`build-web.test.ts` runs the bundle once with that pair present and fails without the define).
+**The compiler on the web.** The package carries `tsc.wasm.gz` beside `index.web.js`: 13.6 MB, and
+54 MB unpacked. It is packed because the CDN that serves an installed extension was seen to send
+another extension's `.wasm` uncompressed. `web-compiler.ts` fetches it, unpacks it and hands it to
+the compiler's `initCompiler()`. The first bytes decide whether it is still packed, so a server that
+declares the encoding, which makes the browser unpack it, works too.
+
+- _When it starts._ At the first request about a shader. A window with no shader downloads nothing.
+- _Where it starts._ In the semantic server. A syntax server beside it, in a worker of its own, does
+  not start a second one. A syntax server that is the only server does, so hover still answers: on a
+  page that is not isolated, or with `typescript.tsserver.useSyntaxServer: "always"` or
+  `typescript.tsserver.web.projectWideIntellisense.enabled: false`. It learns that it is alone from
+  the extension's `configurePlugin` call, which VS Code gives to the semantic server when there is
+  one.
+- _While it starts._ A shader has no TypeShade answers and no false ones: the plugin returns nothing,
+  and never the compiler's TS8081, which tells the author of a web page to call `initCompiler()`.
+  When the compiler runs, the plugin asks the editor to check again (`Project.refreshDiagnostics`).
+- _When it does not start._ A failed download is tried twice more. Then the plugin writes the reason
+  to the tsserver log, and a shader reports one TS8081 that names the file and the reason, since a
+  shader that nothing checked must not look right. A compiler that stops later is started again at
+  once, three times at most, and then reported the same way.
+- _The outline._ VS Code always asks the syntax server for it, so on an isolated page it is
+  TypeScript's own outline of the file. A second compiler there would keep the compiler's outline,
+  which appeared at the first edit before. Measured on 2026-12-22: about 105 MB more in the page and
+  a second start of 1.1 to 1.3 s (#79).
+
+The bundle also carries the JavaScript of TypeScript 7.1 and receives the server's TypeScript in
+`modules.typescript` (6.0.3 in VS Code 1.139.1). The server's instance reads every tsserver node.
+`process.browser` is defined `true` in the web bundle because a bundled classic TypeScript once took
+its Node path without it; `build-web.test.ts` runs the bundle with a `process.nextTick` and a
+`require` present.
 
 **A `.js` file, minified, in one piece.** The file is `.js` because a browser ignores a package's
 `type`, and the probe loaded ES module syntax from `dist/plugin.js` with no `type` field; the
 planning notes had confirmed the extension CDN's `application/javascript` for `.js` only. Whether the
 installed package's plugin file is served with that type is not measured until it is published
-(§7). One file rather than several, and minified with no `keepNames`: it is 4.4 MiB instead of
-11.7 MB, function names in a log stack are lost, and the one reader of stack frames in the
-compiler (`loc.ts`) runs only while tracing is on. The web worker fetches the file on every start,
+(§7). One file rather than several, and minified with no `keepNames`: it is 2.6
+MiB. Function names in a log stack are lost, and the one reader of stack frames in the compiler
+(`loc.ts`) runs only while tracing is on. The web worker fetches the file on every start,
 once per server, so two fetches in an isolated page; how much a real network makes that cost is
 not measured (the local import and evaluation took 350 to 390 ms in the planning runs).
 
 **The plugin is created twice.** Once in the `partialSemantic` syntax server and once in the
-semantic server, each in its own worker (the probe's log). The plugin decorates in both:
-skipping the decoration in the syntax server would save little, and which requests that server
-routes to plugins was not verified.
+semantic server, each in its own worker (the probe's log). The plugin decorates in both, and on an
+isolated page the one in the syntax server has no compiler (above).
 
 ## 4. The extension surface
 
@@ -843,7 +881,7 @@ TypeScript file, so that is the event that fires for it, and contributed command
 implicitly from VS Code 1.74 onward. A uri handler does not, and the site's Open in VS Code
 reaches the extension through one (`docs/playground-bridge.md` §2.2), in a window that may have
 no TypeScript file open yet. The manifest's floor is higher than that anyway,
-`engines.vscode: ^1.90.0`, chosen so the extension can rely on implicit activation, on the
+`engines.vscode: ^1.94.0`, chosen so the extension can rely on implicit activation, on the
 stable `DebugAdapterInlineImplementation` API §5 uses, and on a TypeScript extension recent
 enough to pass an extension directory as a plugin probe location without caveats. Lowering it
 would buy users on releases from 2022, at the cost of guarding three APIs; §8 item 10 keeps the
@@ -1260,8 +1298,8 @@ file and copies it, with a minimal `package.json`, into
 `packages/vscode-typeshade/node_modules/@typeshade/tsserver-plugin/` as a real directory before
 `vsce package` runs.
 
-**What the one `.vsix` weighed, before the ten.** It carried the compiler's language service
-twice, and `typescript` twice with it (§2). The plugin bundle was 10.6 MB (11,131,568 bytes) and
+**What the one `.vsix` weighed, before the ten and before TypeScript 7.1.** It carried the compiler's language service
+twice, and `typescript` twice with it. The plugin bundle was 10.6 MB (11,131,568 bytes) and
 the extension bundle 10.7 MB (11,178,709 bytes) as built at `7f0b482`, so the `.vsix` carried
 about 21 MB of JavaScript before compression and before anything else. At run time that was
 roughly **107 MB of live heap across two processes**: about 54.8 MB in tsserver (§1.3) and about
@@ -1269,9 +1307,7 @@ roughly **107 MB of live heap across two processes**: about 54.8 MB in tsserver 
 11,837,156 bytes, and the `.vsix` is 13 files, 28,227,897 bytes before compression and 5,398,701
 bytes as packed, of which the two web files (`index.web.js`, `dist/web/extension.js`) are
 1,304,220 bytes compressed. The heap figures were not repeated at `7c274e2`. Sharing one bundled module between the two is possible later and
-nothing in this layout prevents it; the larger saving is §8 item 11, which is about not bundling
-`typescript` at all. Neither is worth doing before the numbers are a complaint, and both are now
-written down so a complaint has something to point at.
+nothing in this layout prevents it. It is not worth doing before the numbers are a complaint.
 
 **The `.vsix` needs its own LICENSE.** `vsce` packages the directory its manifest sits in, and
 `packages/vscode-typeshade/` has no LICENSE file, so the extension would ship without one while
@@ -1281,12 +1317,16 @@ the manifest before packaging.
 **There is one package for each platform.** `scripts/package-options.mjs` lists the ten targets, by
 the names VS Code gives them: `win32-x64`, `win32-arm64`, `linux-x64`, `linux-arm64`,
 `linux-armhf`, `darwin-x64`, `darwin-arm64`, `alpine-x64`, `alpine-arm64` and `web`. The compiler
-moves to TypeScript 7.1, which is a native program for each platform and a wasm build for the
-browser (#76, decided 2026-12-22), and a package for each platform carries only its own. The
+asks TypeScript 7.1, which is a native program for each platform and a wasm build for the
+browser (§2, #76, decided 2026-12-22), and a package for each platform carries only its own. The
 extension has one version, and all ten packages carry it.
 
+- The native program of another platform comes from npm, at the version and with the checksum that
+  `package-lock.json` holds. The one for Linux is static, so the `alpine` packages carry it too.
+- Windows has no executable bit, and VS Code on Linux and macOS unpacks the program with the bits
+  the package has. So on Windows the script packs `win32-*` and `web` and refuses the others.
 - A desktop package holds the desktop bundles, and the web package holds the web ones. Measured on
-  2026-12-22 at the pin `6cc14c4e`: a desktop `.vsix` is 5.2 MB and the web one 1.7 MB.
+  2026-12-22 with TypeScript 7.1.2: a desktop `.vsix` is 12.7 to 14.1 MB and the web one 14.2 MB.
 - Every package keeps `browser` in its manifest, a desktop package too. `vsce` turns that field into
   the tag `__web_extension`. A registry keeps the tags of an extension and not of a package, and
   VS Code drops the web package from the list while the tag is missing (read in the gallery code of
@@ -1320,16 +1360,16 @@ request too, so a packaging regression is red before a release.
 **The package is staged, not packed in place.** `scripts/package-extension.mjs` copies what ships
 into `out/stage/<target>`: the manifest without its scripts and dev dependencies, the extension's
 bundle, the Canvas tab's webview bundle (`dist/webview/canvas.js`, §4), the plugin's bundle as a real `node_modules/@typeshade/tsserver-plugin` directory with a
-minimal `package.json`, the extension's README and CHANGELOG, and the repository's LICENSE and
-NOTICE. The plugin is the staged manifest's one dependency, which is what makes vsce's `npm list`
-pack that directory of `node_modules` and nothing else. Measured on 2026-09-28: 10 files,
+minimal `package.json`, TypeScript's packages (§2), the extension's README and CHANGELOG, and the repository's LICENSE and
+NOTICE. The staged manifest's dependencies are those packages, which is what makes vsce's `npm list`
+pack those directories of `node_modules` and nothing else. Measured on 2026-09-28: 10 files,
 3.86 MB, and the electron suite passes against it in VS Code 1.139.1, the plugin replacing
 TypeScript's answers included. With the Canvas tab's webview bundle it is 11 files and 3.9 MB,
 and the suite passes against the staged directory again, so a `.vsix` that forgot the bundle
 would fail the Canvas case rather than ship a tab that never loads.
 
 **The web package is staged the same way, and checked before `vsce` runs.** It holds
-`dist/web/extension.js` and the plugin's `index.web.js`, its manifest has `browser` and no `main`,
+`dist/web/extension.js` and the plugin's `index.web.js` and `tsc.wasm.gz`, its manifest has `browser` and no `main`,
 and its plugin `package.json` has `browser: ./index.web.js` (§3.1). `vsce` infers the
 `ExtensionKind` from those fields: `web` for the web package, `workspace,web` for a desktop one.
 The self-check runs before `vsce` and throws when an entry of either manifest is not a `./` path to
@@ -1474,24 +1514,18 @@ Each with the answer this document would take, in the shape `docs/debugging.md` 
    include `moduleSuffixes` beside the `exclude` (§1.8), for a project that also imports its
    shaders. A wrapper is a second build
    tool to maintain for one diagnostic code.
-10. **The `engines.vscode` floor of `^1.90.0` (§4).** _Suggested: keep it._ It buys implicit
+10. **The `engines.vscode` floor (§4).** It is `^1.94.0` since the compiler moved to TypeScript 7.1,
+    which needs Node 20.16 (#76, known to the owner). It was `^1.90.0`, which buys implicit
     activation events, the stable inline debug adapter API, and a TypeScript extension that
     passes extension directories as probe locations without caveats; lowering it would guard
-    three APIs to reach users on 2022 releases. Revisit if a real user reports being stuck
-    below it. **Kept for the web build too (2026-09-29):** a VS Code for the Web older than 1.110
+    three APIs to reach users on 2022 releases. **The web build does not raise it (2026-09-29):** a VS Code for the Web older than 1.110
     can install the extension and gets a warning instead (§3.1); raising the floor to `^1.110.0`
-    would have cut off desktop users on 1.90 to 1.109 for the sake of the web.
-11. **Whether the plugin's bundled `typescript` could be the host's instead (§1.3, §2).** The
-    plugin carries its own copy, which is about 15.5 of the 55 MB it adds to a tsserver process and
-    most of the 8.9 MB `typescript.js` in each bundle of the `.vsix`. tsserver hands every plugin
-    its own instance as `modules.typescript`, and feeding that to the bundled compiler instead of a
-    bundled copy would give all of it back. **Decided on 2026-09-24: no, until the compiler is
-    tested against the versions editors actually ship** (typeshade/typeshade#259). The saving is
-    real and the risk is specific: the TypeShade program's checking would then vary with the
-    editor's TypeScript rather than with the pinned compiler, and the host VS Code 1.137 tested
-    here runs TypeScript 6.0.3 while the compiler pins 5.6.3. A CI matrix over the TypeScript
-    versions the compiler must accept is the thing that would change this answer, and it is cheap
-    to build once anyone wants the megabytes.
+    would have cut off desktop users below 1.110 for the sake of the web.
+11. ~~**Whether the plugin's bundled `typescript` could be the host's instead (§1.3, §2).**~~
+    **Closed by TypeScript 7.1 (#76).** The compiler no longer uses the classic API, so the host's
+    `modules.typescript` cannot stand in for what it needs, and the bundles carry no classic
+    `typescript`. Decided earlier, on 2026-09-24: no, until the compiler is tested against the
+    versions editors ship (typeshade/typeshade#259).
 12. **What the web build leaves undone.** The web build is the plugin and stubs (§3.1). Each item
     below was left out on purpose, and none is measured beyond what it says.
     - _The rest of the extension host on the web (called 3c)._ A browser build of the whole
@@ -1516,8 +1550,6 @@ Each with the answer this document would take, in the shape `docs/debugging.md` 
       window now that the kind is `workspace,web`, and 1.95 to 1.108.
     - _Hiding the stubs on the web_ (`menus.commandPalette` with `when: !isWeb`): not done; the
       title menu and key bindings reach the stubs regardless.
-    - _The plugin sharing the host's `typescript`_ is still no (item 11); a web bundle
-      without its own `typescript` was measured in planning at 1.06 MB minified, and only there.
     - _Bundle splitting under 2.4 MB_, if a CDN turns out to compress below a threshold: not
       needed for now. §7's header check found the 4.4 MiB plugin bundle served under Brotli at
       1.18 MB (`docs/measurements/vscode-dev-live/`, step 5).
@@ -1557,7 +1589,7 @@ One item, the fourth, is still open and is not needed until after PR 5.
    release after that needs another route, such as a maintainer publishing it by hand with 2FA.
    And trusted publishing does not authenticate this repository at all until npm fixes
    [npm/cli#9969](https://github.com/npm/cli/issues/9969).
-5. **The plugin keeps its bundled `typescript`** (§8 item 11). Handing the bundled compiler the
+5. **The plugin keeps its bundled `typescript`** (§8 item 11, closed since by TypeScript 7.1). Handing the bundled compiler the
    host's `modules.typescript` would save about 15.5 MB per tsserver process, and waits on the
    compiler being tested against the TypeScript versions editors ship.
 6. **That testing is the compiler's to add**, as a CI matrix beyond its pinned 5.6.3:
@@ -1569,7 +1601,7 @@ One item, the fourth, is still open and is not needed until after PR 5.
    the orchestrating session). §3.1 has what it does and what it leaves to the desktop; §8 item
    12 has what remains.
 8. **`0.2.0` is the release with the web build**, a normal release and not a pre-release; the
-   owner creates the tag after the merge (§7). `engines.vscode` stays `^1.90.0` with a runtime
+   owner creates the tag after the merge (§7). `engines.vscode` stayed `^1.90.0` with a runtime
    warning below 1.110 (§8 item 10).
 9. **The other choices took the plan's recommendation:** the web plugin is one minified file, the
    plugin decorates in the syntax server too, the desktop-only commands are registered stubs, the

@@ -6,17 +6,7 @@
 // must carry no Node module.
 
 import type ts from 'typescript';
-import { decorate, type ReadFrom } from './decorate.js';
-
-/** What differs between the entries that share this factory. */
-export interface PluginOptions {
-  /** Where `readFile` comes from (`decorate.ts`). Desktop keeps the default; `web.ts` asks for
-   *  `serverHost`. */
-  readonly readFrom?: ReadFrom;
-  /** The file that holds the ambient library (`decorate.ts`). Desktop names the one the build
-   *  writes beside the bundle; the web entry has no file and names none. */
-  readonly ambientLibUri?: string;
-}
+import { decorate, type DecorateOptions } from './decorate.js';
 
 /**
  * The plugin, for whichever entry point calls it.
@@ -25,13 +15,13 @@ export interface PluginOptions {
  *   server's own `typescript`, and it is the only one the plugin may use: a second instance
  *   would build nodes with a different `ts`, and every `ts.is*` check would then answer about
  *   the wrong syntax kinds.
- * @param options - what the entry point changes about the plugin: the reader and the ambient
- *   library's file.
+ * @param options - what the entry point changes about the plugin (`DecorateOptions`): desktop names
+ *   the file of the ambient library, and the web a reader and the start of the compiler.
  * @returns the plugin object tsserver uses, whose `create` returns the service for a project.
  */
 export function createPlugin(
   modules: { readonly typescript: typeof ts },
-  options: PluginOptions = {},
+  options: DecorateOptions = {},
 ): ts.server.PluginModule {
   return {
     create(info: ts.server.PluginCreateInfo): ts.LanguageService {

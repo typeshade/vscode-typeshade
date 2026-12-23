@@ -13,7 +13,7 @@
 // dependencies. A stage holds only what ships. In every package:
 //
 //   package.json          the extension's manifest, without its scripts and dev dependencies,
-//                         and with the plugin as its one dependency
+//                         and with the packages of `node_modules` as its dependencies
 //   dist/web/extension.js
 //                         the extension's entry in VS Code for the Web, which the manifest's
 //                         `browser` field names: a stub over `vscode` (`docs/playground-bridge.md`
@@ -30,6 +30,10 @@
 //                         hands the extension's directory to tsserver as a probe location, and
 //                         tsserver resolves the plugin from its node_modules. In the workspace that
 //                         path is a symlink npm created; a symlink is not what a .vsix can carry.
+//   node_modules/typescript/
+//                         the package.json, the license and the notice of the TypeScript 7.1 whose
+//                         JavaScript the bundles carry. The compiler reads the version there, and
+//                         finds the native program from there (`scripts/build.mjs`).
 //
 // In a desktop package only:
 //
@@ -41,32 +45,50 @@
 //   plugin lib.typeshade.d.ts
 //                         the ambient library beside `index.js`, where a definition of an ambient
 //                         name opens (the compiler's change 0143)
+//   node_modules/@typescript/typescript-<platform>/
+//                         TypeScript's native program for this platform, as npm has it
 //
 // In the web package only:
 //
 //   plugin index.web.js   the ES module the web tsserver worker imports, named by `browser`; the web
 //                         host reads only `browser`. The extension's manifest has no `main` here.
+//   plugin tsc.wasm.gz    TypeScript's wasm build, which `index.web.js` loads for the first shader
+//   node_modules/@typescript/typescript-wasip1-wasm/
+//                         the package.json, the license and the notice of that build
 //
-// vsce reads the plugin as a production dependency through `npm list`, which is what makes it
-// pack that one directory of node_modules and nothing else.
+// vsce reads the dependencies through `npm list`, which is what makes it pack those directories of
+// node_modules and nothing else.
+//
+// The native program of another platform comes from npm, at the version and with the checksum that
+// package-lock.json holds, and stays in `out/npm` for the next run.
 //
 // `--local` stamps the version with the time (`scripts/package-options.mjs`), for a package that is
 // built from a checkout and installed over an earlier one while VS Code is open. A release never
 // takes it: `publish-extension.yml` holds the version to the tag.
 
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { localVersion, packCommand, readOptions, vsixName } from './package-options.mjs';
+import {
+  localVersion,
+  nativePackage,
+  packCommand,
+  readOptions,
+  requirePackable,
+  vsixName,
+} from './package-options.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = join(root, 'packages/vscode-typeshade');
@@ -81,6 +103,7 @@ const { local, targets } = readOptions(process.argv.slice(2), {
 });
 const manifest = readJson(join(pkg, 'package.json'));
 const plugin = readJson(join(pluginPkg, 'package.json'));
+const lock = readJson(join(root, 'package-lock.json')).packages;
 const version = local ? localVersion(manifest.version, new Date()) : manifest.version;
 
 /** The manifest fields that name an entry point, and so differ between the packages. */
@@ -101,6 +124,71 @@ function writeJson(path, value) {
 function copy(from, to) {
   mkdirSync(dirname(to), { recursive: true });
   copyFileSync(from, to);
+}
+
+/** The files that say which package a part of the bundles comes from, and under which license. */
+const PROVENANCE = ['package.json', 'LICENSE', 'NOTICE.txt'];
+
+/** Copies the provenance of the installed package at `from` to `to`, and returns its manifest. The
+ *  optional dependencies go, since `npm list` would report each one the stage does not hold. */
+function copyProvenance(from, to) {
+  for (const file of PROVENANCE) copy(join(from, file), join(to, file));
+  const manifest = readJson(join(from, 'package.json'));
+  delete manifest.optionalDependencies;
+  writeJson(join(to, 'package.json'), manifest);
+  return manifest;
+}
+
+/** The directory of the npm package `name` as package-lock.json has it: the installed one, or one
+ *  that is downloaded, since npm installs the native program of its own platform alone. */
+function npmPackage(name) {
+  const installed = join(root, 'node_modules', name);
+  if (existsSync(join(installed, 'package.json'))) return installed;
+  const { version: locked, integrity } = lock[`node_modules/${name}`];
+  const dir = join(root, 'out/npm', `${name.split('/').pop()}-${locked}`);
+  if (existsSync(join(dir, 'package.json'))) return dir;
+
+  const unpacking = `${dir}.unpacking`;
+  rmSync(unpacking, { recursive: true, force: true });
+  mkdirSync(unpacking, { recursive: true });
+  // A relative path and no spaces, for the shell that `npm.cmd` needs on Windows.
+  const [{ filename }] = JSON.parse(
+    execFileSync('npm', ['pack', `${name}@${locked}`, '--json'], {
+      cwd: unpacking,
+      encoding: 'utf8',
+      shell: process.platform === 'win32',
+    }),
+  );
+  const digest = createHash('sha512').update(readFileSync(join(unpacking, filename)));
+  if (`sha512-${digest.digest('base64')}` !== integrity) {
+    throw new Error(`${name}@${locked} from npm is not the one package-lock.json holds`);
+  }
+  execFileSync('tar', ['-xzf', filename], { cwd: unpacking });
+  renameSync(join(unpacking, 'package'), dir);
+  rmSync(unpacking, { recursive: true, force: true });
+  return dir;
+}
+
+/** Puts TypeScript into a stage: its provenance, and the compiler for `target`. Returns the staged
+ *  packages as dependencies. */
+function stageTypescript(target, modules) {
+  const { version: typescript } = copyProvenance(
+    join(root, 'node_modules/typescript-7'),
+    join(modules, 'typescript'),
+  );
+  if (target === 'web') {
+    const wasm = '@typescript/typescript-wasip1-wasm';
+    copy(join(pluginPkg, 'dist/tsc.wasm.gz'), join(modules, plugin.name, 'tsc.wasm.gz'));
+    const { version: build } = copyProvenance(npmPackage(wasm), join(modules, wasm));
+    return { typescript, [wasm]: build };
+  }
+  const native = nativePackage(target);
+  cpSync(npmPackage(native), join(modules, native), { recursive: true });
+  const program = join(modules, native, 'lib', target.startsWith('win32-') ? 'tsc.exe' : 'tsc');
+  if (!target.startsWith('win32-') && (statSync(program).mode & 0o111) === 0) {
+    throw new Error(`${program} is not executable`);
+  }
+  return { typescript, [native]: readJson(join(modules, native, 'package.json')).version };
 }
 
 /** Throws unless the `field` of `dir`'s package.json is a `./` path to a non-empty file.
@@ -151,7 +239,10 @@ function stage(target) {
   const shipped = { ...manifest, version };
   for (const key of ['scripts', 'devDependencies', 'private']) delete shipped[key];
   if (!entries.extension.includes('main')) delete shipped.main;
-  shipped.dependencies = { [plugin.name]: plugin.version };
+  shipped.dependencies = {
+    [plugin.name]: plugin.version,
+    ...stageTypescript(target, join(dir, 'node_modules')),
+  };
   writeJson(join(dir, 'package.json'), shipped);
 
   for (const field of entries.extension) requireEntry(dir, field);
@@ -173,6 +264,7 @@ async function pack(target) {
   console.log(`packaged ${join(root, 'out', file)}`);
 }
 
+for (const target of targets) requirePackable(target, process.platform);
 // The first package alone, because it is the run in which npx installs vsce.
 await pack(targets[0]);
 await Promise.all(targets.slice(1).map(pack));

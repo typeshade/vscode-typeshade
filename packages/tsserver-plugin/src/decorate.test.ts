@@ -5,6 +5,13 @@ import { createPlugin } from './plugin.js';
 import { LIB, MAIN } from './fixtures.js';
 import { testCreateInfo, testProject } from './testing.js';
 
+// The web entry starts the wasm build, which these tests do not need: node answers with the native
+// compiler. `build-web.test.ts` runs the real start.
+vi.mock('./web-compiler.js', () => {
+  const running = { state: () => 'ready', start: () => undefined, stopped: () => undefined };
+  return { wasmCompiler: () => running };
+});
+
 const MANIFEST = '{ "name": "shade-lib", "exports": { "typeshade": "./lib.shade.ts" } }';
 const PACKAGE_JSON = '/p/node_modules/shade-lib/package.json';
 
@@ -99,6 +106,9 @@ describe('the web entry', () => {
   it('reads through serverHost', async () => {
     const web = await import('./web.js');
     const { wired, hostRead, serverRead } = setup();
+    Object.assign(wired.project.projectService, {
+      serverMode: typescript.LanguageServiceMode.Semantic,
+    });
     web.default({ typescript }).create(wired).getSemanticDiagnostics('/p/main.shade.ts');
     expect(readsOf(serverRead)).toContain(PACKAGE_JSON);
     expect(readsOf(hostRead)).not.toContain(PACKAGE_JSON);

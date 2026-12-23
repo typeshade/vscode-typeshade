@@ -1,5 +1,7 @@
 export const LOCAL: '--local';
 export const TARGETS: readonly string[];
+export function nativePackage(target: string): string;
+export function requirePackable(target: string, platform: NodeJS.Platform): void;
 export interface Host {
   readonly platform: NodeJS.Platform;
   readonly arch: string;

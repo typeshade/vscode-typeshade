@@ -1,52 +1,41 @@
 // === The build: esbuild, not tsc ===
 //
-// Three of the artifacts are CommonJS bundles, because tsserver `require`s a plugin, the VS Code
-// extension host loads the extension's `main` the same way, and an MCP client runs the server's
-// `bin` under node; and all three have to carry the compiler with them: it is a pinned submodule
-// rather than an installed dependency until it publishes (`docs/design.md` §2). `tsc` does the
-// type-checking and emits nothing. The web artifacts are described where they are built: the
-// web plugin, an ES module for a browser worker, and the extension's web entry, a small CommonJS
-// stub for the web extension host.
+// The two desktop artifacts are CommonJS bundles, because tsserver `require`s a plugin and the VS Code
+// extension host loads the extension's `main` the same way. The MCP server is an ES module that an MCP
+// client runs under node. All three carry the compiler: it is a pinned submodule rather than an
+// installed dependency until it publishes (`docs/design.md` §2). `tsc` does the type-checking and
+// emits nothing. The web artifacts are described where they are built: the web plugin, an ES module
+// for a browser worker, and the extension's web entry, a small CommonJS stub for the web extension
+// host.
 //
-// The bundles are NOT configured alike, and the difference is load-bearing.
+// The compiler asks TypeScript 7.1, which is JavaScript that starts a program of its own. The bundles
+// differ in how they get the two:
 //
-//   plugin      `typescript` is INLINED, and that is a correction: it was external until a real
-//               VS Code proved it could not be. The bundled compiler builds a TypeScript program
-//               of its own, with `lib: []` and the ambient `SHADE_DTS`, so the bundle requires
-//               `typescript` at run time whatever the plugin itself does. External, that require
-//               resolves by node walking up from wherever the bundle sits: in this repository it
-//               finds the workspace's own copy, and in a packaged `.vsix` it finds nothing at
-//               all. Neither is the host's instance, and the first is worse than the second,
-//               because it works. `packages/vscode-typeshade/test-electron/` ran the plugin in
-//               VS Code 1.137, whose tsserver is TypeScript 6.0.3, and the two `SyntaxKind`
-//               tables disagreed on the first request. What stays host-owned is every node that
-//               came from tsserver: the plugin reads those with `modules.typescript`, the
-//               instance tsserver handed it, and never with the bundled copy;
-//               `packages/tsserver-plugin/src/directive.ts` is where that rule lives.
-//   extension   `typescript` is INLINED. The VS Code extension host injects `vscode` and
-//               resolves everything else from what the `.vsix` ships, and the preview panel
-//               runs a language service of its own (§4), so an external `typescript` would
-//               throw on its first require in a packaged extension while working perfectly in
-//               the development host, where `node_modules` is on disk.
-//   MCP server  `typescript` is EXTERNAL again, for a third reason: the server is an npm
-//               package with a `bin`, so npm installs `typescript` beside it as an ordinary
-//               dependency, and nothing hands it one. The MCP SDK and zod are external too:
-//               the SDK's own build carries ajv, ajv-formats and three of ajv's dependencies,
-//               and a bundle of that would republish their code without their license notices.
-//               Installed by npm, each package keeps its own, and the bundle holds only the
-//               compiler and this repository, both under the LICENSE the publish copies in
-//               (`docs/agents.md` §3.6).
+//   plugin      The JavaScript is INLINED, since a package that tsserver or VS Code loads resolves
+//               nothing but what the `.vsix` ships. The program is a package beside it
+//   extension   (`nativeTypescript` below). A node that came from tsserver is still read with
+//               `modules.typescript`, the classic instance tsserver hands the plugin
+//               (`packages/tsserver-plugin/src/directive.ts`).
+//   web plugin  The JavaScript is INLINED, and the program is a wasm build that the plugin loads.
+//   MCP server  Both are EXTERNAL: the server is an npm package, so npm installs `typescript` and
+//               its native program beside it. The MCP SDK and zod are external too: the SDK's own
+//               build carries ajv, ajv-formats and three of ajv's dependencies, and a bundle of that
+//               would republish their code without their license notices. Installed by npm, each
+//               package keeps its own, and the bundle holds only the compiler and this repository,
+//               both under the LICENSE the publish copies in (`docs/agents.md` §3.6). It is an ES
+//               module because TypeScript 7.1 is one, which `require` takes only from Node 20.19.
 
 import { build } from 'esbuild';
 import { execFileSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
+import { crc32, gzipSync } from 'node:zlib';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The compiler's published specifiers, resolved to the pinned submodule. The same four
+/** The compiler's published specifiers, resolved to the pinned submodule. The same five
  *  mappings are in `tsconfig.base.json` `paths` for type-checking and in `vitest.config.mts`
  *  for the tests; all three go away together on the day `typeshade` is on npm. */
 const alias = {
@@ -54,6 +43,91 @@ const alias = {
   'typeshade/language-service': join(root, 'vendor/typeshade/src/language-service/index.ts'),
   'typeshade/debug': join(root, 'vendor/typeshade/src/debug.ts'),
   'typeshade/runtime': join(root, 'vendor/typeshade/src/runtime.ts'),
+  'typeshade/wasm': join(root, 'vendor/typeshade/src/wasm.ts'),
+};
+
+/** The release of TypeScript the compiler is written against, installed as `typescript-7` beside
+ *  the classic `typescript` the plugin, its tests and eslint use (`docs/design.md` §2). A bundle
+ *  that carries the compiler carries its JavaScript; the compiler itself is a native program that
+ *  the JavaScript starts. */
+const { version: typescript7 } = JSON.parse(
+  readFileSync(join(root, 'node_modules/typescript-7/package.json'), 'utf8'),
+);
+
+/** `typescript/sync`, `typescript/ast` and the other subpaths the compiler imports, in a bundle that
+ *  inlines them. */
+const inlineTypescript = { typescript: 'typescript-7' };
+
+/** Corrects where the inlined TypeScript looks for its native program.
+ *
+ *  `lib/getExePath.js` finds the package `@typescript/typescript-<platform>-<arch>` from its own
+ *  file, which it takes for `typescript/lib/`. Inlined, its file is the bundle, and the lookup reads
+ *  the package.json of whatever package the bundle is in. This gives it the `lib/` directory of the
+ *  installed TypeScript of the same version: `typescript` in the packaged extension, and
+ *  `typescript-7` in this repository. Everything else in the file stays TypeScript's own, the check
+ *  of who owns the program included.
+ *
+ *  It also reports a program that the system refuses to start. TypeScript goes on with a child that
+ *  has no process: node then raises an `error` event that nothing handles, a write fails with an
+ *  EPIPE that hides the reason, and on Windows the client waits five seconds for a pipe. */
+const nativeTypescript = {
+  name: 'native-typescript',
+  setup(b) {
+    /** The text of TypeScript's file at `path` with its one `from` replaced by `to`. */
+    const patched = (path, from, to) => {
+      const source = readFileSync(path, 'utf8');
+      if (source.split(from).length !== 2) {
+        throw new Error(`${path}: expected one ${from}; read what TypeScript changed`);
+      }
+      return source.replace(from, to);
+    };
+    b.onLoad({ filter: /[\\/]typescript-7[\\/]dist[\\/]api[\\/]syncChannel\.js$/ }, ({ path }) => ({
+      contents:
+        patched(
+          path,
+          'const { spawn } = process.getBuiltinModule("node:child_process");',
+          'const spawn = startedBy(process.getBuiltinModule("node:child_process"));',
+        ) +
+        `
+function startedBy({ spawn, spawnSync }) {
+  return (exe, args, options) => {
+    const child = spawn(exe, args, options);
+    if (child.pid !== undefined) return child;
+    child.on('error', () => {});
+    const { error } = spawnSync(exe, ['--version'], { windowsHide: true });
+    throw new Error('the system did not start it (' + (error?.code ?? 'no reason given') + ')');
+  };
+}
+`,
+    }));
+    b.onLoad({ filter: /[\\/]typescript-7[\\/]lib[\\/]getExePath\.js$/ }, ({ path }) => {
+      return {
+        contents:
+          patched(
+            path,
+            'url.fileURLToPath(import.meta.url)',
+            'installedTypescript({ fs, module, path })',
+          ) +
+          `
+function installedTypescript({ fs, module, path }) {
+  const require = module.createRequire(import.meta.url);
+  for (const name of ['typescript', 'typescript-7']) {
+    let manifest;
+    try {
+      manifest = require.resolve(name + '/package.json');
+    } catch {
+      continue;
+    }
+    if (JSON.parse(fs.readFileSync(manifest, 'utf8')).version === ${JSON.stringify(typescript7)}) {
+      return path.join(path.dirname(manifest), 'lib', 'getExePath.js');
+    }
+  }
+  throw new Error('TypeScript ${typescript7} is not installed beside ' + import.meta.url);
+}
+`,
+      };
+    });
+  },
 };
 
 /** What every bundle shares: it is bundled, and the compiler's specifiers resolve to the
@@ -64,7 +138,7 @@ const shared = {
   logLevel: 'warning',
 };
 
-/** What the three node bundles add to `shared`.
+/** What the desktop bundles, and the electron suite, add to `shared`.
  *
  *  `import.meta.url` needs a definition because the compiler is ESM source going into a
  *  CommonJS bundle, and one module reads it: `core/diagnostics/loc.ts` derives the path prefix
@@ -83,7 +157,12 @@ const nodeOnly = {
 };
 
 /** The node bundles' options, which is what `bundle()` builds from unless it is given others. */
-const common = { ...shared, ...nodeOnly };
+const common = {
+  ...shared,
+  ...nodeOnly,
+  alias: { ...alias, ...inlineTypescript },
+  plugins: [nativeTypescript],
+};
 
 /**
  * Builds one package.
@@ -181,6 +260,7 @@ built.push(
     define: { 'process.browser': 'true' },
     base: {
       ...shared,
+      alias: { ...alias, ...inlineTypescript },
       platform: 'browser',
       format: 'esm',
       target: 'es2022',
@@ -188,6 +268,22 @@ built.push(
     },
   }),
 );
+
+// The compiler for the web: TypeScript's wasm build with gzip, beside the web plugin, which unpacks
+// it (`packages/tsserver-plugin/src/web-compiler.ts`). Packing 54 MB takes some seconds, so a build
+// keeps the file it finds when that holds the same bytes: gzip ends with the checksum and the length
+// of what it packed.
+const WASM = 'packages/tsserver-plugin/dist/tsc.wasm.gz';
+const wasm = readFileSync(
+  join(root, 'node_modules/@typescript/typescript-wasip1-wasm/lib/tsc.wasm'),
+);
+const trailer = Buffer.alloc(8);
+trailer.writeUInt32LE(crc32(wasm), 0);
+trailer.writeUInt32LE(wasm.length, 4);
+if (!existsSync(join(root, WASM)) || !readFileSync(join(root, WASM)).subarray(-8).equals(trailer)) {
+  writeFileSync(join(root, WASM), gzipSync(wasm, { level: 9 }));
+}
+built.push({ outfile: WASM, bytes: statSync(join(root, WASM)).size });
 
 built.push(
   await bundle({
@@ -268,6 +364,7 @@ built.push(
     entry: 'packages/mcp-server/src/index.ts',
     outfile: 'packages/mcp-server/dist/index.js',
     external: ['typescript', '@modelcontextprotocol/server', 'zod'],
+    base: { ...shared, platform: 'node', format: 'esm', target: 'node20' },
     define: {
       __TYPESHADE_MCP_VERSION__: JSON.stringify(mcpPackage.version),
       __TYPESHADE_COMPILER__: JSON.stringify(compilerVersion()),

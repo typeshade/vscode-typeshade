@@ -2,8 +2,7 @@
 
 Status: **proposal**, with all three built and tested in the pull request that adds this file,
 and `@typeshade/mcp` on npm since 2026-09-23 (§6). The owner answered its open questions on
-the same day, taking every suggestion (§8). The pinned compiler is `typeshade/typeshade` at
-`7f4317a9`, as in `docs/design.md`. Every claim about the compiler names the file it comes from,
+the same day, taking every suggestion (§8). The pinned compiler is the commit of `vendor/typeshade`, past TypeScript 7.1 since #79; before that it was `7f4317a9`, as in `docs/design.md`. Every claim about the compiler names the file it comes from,
 and every claim about another tool names where it was checked, because the tools this document
 compares move faster than the compiler does.
 
@@ -55,10 +54,9 @@ among them, the answers `docs/design.md` §3 maps.
 
 Three things keep that from being the whole answer today. The plugin is not on npm
 (`docs/design.md` §7), so there is nothing to name. The TypeScript versions need care:
-TypeScript 7 has no tsserver at all, and the compiler's own peer range stops before 6 (its
-`package.json`), so the language server has to run the project's TypeScript 5, which
-`typescript-language-server` 6 did here through its `tsserver.path` option although its README
-now asks for TypeScript 6. And each agent wires a language server in its own way (a Claude Code
+TypeScript 7 has no tsserver at all, so the language server has to run a TypeScript 5 or 6 beside the
+7.1 that the compiler asks. `typescript-language-server` 6 ran 5.6.3 here through its `tsserver.path`
+option, although its README now asks for TypeScript 6. And each agent wires a language server in its own way (a Claude Code
 plugin's `lspServers`, Serena's configuration, lsmcp's), while one MCP server works in Claude
 Code, Codex, Cursor, Gemini CLI and VS Code alike.
 
@@ -212,9 +210,11 @@ edit distance.
 
 `@modelcontextprotocol/server` 2.0.0: the v2 line has been the stable one since 2026-07-27 and
 v1 is in maintenance. The SDK, zod and `typescript` are the package's dependencies, installed by
-npm beside it; `typescript` is external for the reason the plugin's is, one copy, the one npm
-installs. The bundle holds only the compiler and this repository's code, both under the Apache 2.0
-`LICENSE` and `NOTICE` the publish copies in beside the manifest (§6), and it is 1269 KB. Its handshake
+npm beside it. `typescript` is 7.1.2, the exact version the compiler asks, and npm installs its
+native program for the machine as an optional dependency of it. The bundle holds only the compiler
+and this repository's code, both under the Apache 2.0 `LICENSE` and `NOTICE` the publish copies in
+beside the manifest (§6). It is an ES module of 4.5 MB: TypeScript 7.1 is an ES module, and Node takes
+one through `require` only from 20.19, while the package runs from Node 20.16. Its handshake
 reports the compiler it carries, as the vendored `package.json` version and the submodule's
 commit, because a model told which language it is talking to can tell a language change from
 its own mistake.

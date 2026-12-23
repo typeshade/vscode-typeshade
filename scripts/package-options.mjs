@@ -20,6 +20,22 @@ export const TARGETS = [
   'web',
 ];
 
+/** The npm package that holds TypeScript's native program for a desktop target. VS Code calls the
+ *  32-bit ARM Linux `armhf` and npm calls it `arm`. The Linux program is static, so Alpine takes the
+ *  same one. */
+export function nativePackage(target) {
+  const [os, arch] = target.split('-');
+  return `@typescript/typescript-${os === 'alpine' ? 'linux' : os}-${arch === 'armhf' ? 'arm' : arch}`;
+}
+
+/** Throws when `platform` cannot pack `target` correctly. Windows keeps no executable bit, and VS Code
+ *  on Linux and macOS unpacks the program with the bits the package has. */
+export function requirePackable(target, platform) {
+  if (platform === 'win32' && target !== 'web' && !target.startsWith('win32-')) {
+    throw new Error(`${target} is packed on Linux or macOS: a file on Windows is not executable`);
+  }
+}
+
 /** The target of the machine the script runs on. Throws when VS Code has none for it. */
 export function hostTarget({ platform, arch, alpine }) {
   const os = platform === 'linux' && alpine ? 'alpine' : platform;
