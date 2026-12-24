@@ -6,11 +6,17 @@
 
 - Go to definition on a built-in name opens it in VS Code for the Web too, in a read-only file
   that the extension serves (compiler change 0201).
+- A shader can declare a function or a global that the host's own shader text supplies
+  (`declare function`, `extern<T>`; compiler change 0209). The reflection tab lists them under
+  `requires`. The Canvas and Run Entry cannot run such a shader and say so.
+- A constant at the top of a file or a static field can hold a function (compiler change 0214),
+  and a constant can name the length of an array (0215). A new warning, `TS8082`, marks a write
+  that no entry can see (0203).
 
 ### Changed
 
-- The compiler is `typeshade` at `20489de`. The vector swizzles are one type in the ambient
-  library, and the hover of `v.xy` still reads `(property) vec3.xy: vec2`.
+- The compiler is `typeshade` at `d5224fd`. A function you declare under the name of a
+  constructor, such as `f32`, now wins over it (compiler change 0206).
 
 ### Fixed
 

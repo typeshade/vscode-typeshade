@@ -313,3 +313,19 @@ packages is a separate release; this record does not claim publication.
   `TS8023` text and the hover of `group<G, T>`. The skill's text on resources was to gain the
   layout file. The skill left this repository with 0212, and at `6522b690` it does not describe
   it: work for `typeshade/typeshade`.
+- 0203: the lost-write warning `TS8082`. The skill left this repository with 0212, and at
+  `d5224fd` it has the `TS8082` row. No code here: the pinned language service brings the
+  warning. Handled in #94.
+- 0209: host symbols (`declare function` and `extern<T>`): the pinned language service brings
+  hover, completion and diagnostics. The preview's module now holds `externs`, so the
+  reflection lists them under `requires` and Run Entry names the symbol it cannot run
+  (`model.test.ts`). The Canvas shows the runtime's refusal of host shader text. The skill left
+  this repository with 0212, and at `d5224fd` it does not describe the two forms: work for
+  `typeshade/typeshade`. Handled in #94.
+- 0211: `typeshade explain`: no editor feature is owed. The skill left this repository with
+  0212, and at `d5224fd` it does not name the command: work for `typeshade/typeshade`.
+- 0214: a function type on a module constant and a static field: no test here pinned the old
+  `TS8020` sentence. Handled in #94.
+- 0215: a constant names the length of an array: no code here, the pinned language service
+  brings the hover. The skill left this repository with 0212: its text on arrays is work for
+  `typeshade/typeshade`.

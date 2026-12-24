@@ -202,6 +202,32 @@ describe("the preview's module is the one compile() builds", () => {
   }
 });
 
+/** A shader that calls a function and reads a global of the host's own shader text (compiler
+ *  change 0209). */
+const HOST_SYMBOLS = `"use typeshade"
+
+declare function hostTint(c: vec3): vec3
+declare const u_gain: extern<f32>
+
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  return vec4(hostTint(vec3(uv * u_gain, 0.)), 1.)
+}
+`;
+
+describe('a shader with host symbols', () => {
+  it('lists them in the reflection, from the module compile() builds', () => {
+    const preview = new PreviewModel();
+    preview.setDocument(URI, HOST_SYMBOLS, 1);
+    const compiled = compile(HOST_SYMBOLS, { fileName: URI });
+    expect(packModule(preview.module(URI)!)).toEqual(packModule(compiled.module!));
+    const reflection = JSON.parse(preview.output(URI, 'reflection')!.text) as {
+      requires: { name: string }[];
+    };
+    expect(reflection.requires.map((symbol) => symbol.name)).toEqual(['hostTint', 'u_gain']);
+  });
+});
+
 /** The file a shader imports, and where the model's host finds it. */
 const LIBRARY_URI = 'file:///p/lib.shade.ts';
 const LIBRARY = `"use typeshade"
