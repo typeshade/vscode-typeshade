@@ -10,6 +10,11 @@ name: pin-compiler
 # pull request is a proposal, and a person reads the surface diff, fixes on the branch whatever
 # CI says the new compiler broke, updates §3's table if the mapping moved, and merges.
 #
+# The git half is scripts/pin-compiler.sh, which scripts/pin-compiler.test.ts runs against
+# scratch repositories. An open pull request takes main in by a merge on each run, so its CI
+# tests the new pin against the current tree. A conflict that a person must resolve is written
+# on the pull request, and any other failed run keeps one issue.
+#
 # A pull request opened with GITHUB_TOKEN starts no pull_request workflow, so the job dispatches
 # ci.yml on the branch itself. ci.yml only checks: it has no publish or deploy step on any ref.
 # The repository needs Settings > Actions > General > "Allow GitHub Actions to create and
@@ -24,9 +29,7 @@ on:
     types: [compiler-updated]
 
 permissions:
-  contents: write
-  pull-requests: write
-  actions: write
+  contents: read
 
 concurrency:
   group: pin-compiler
@@ -34,45 +37,30 @@ concurrency:
 
 jobs:
   pin:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    env:
-      BRANCH: pin/compiler
-      GH_TOKEN: ${{ github.token }}
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    outputs:
+      reported: ${{ steps.bump.outputs.reported }}
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: true
           fetch-depth: 0
-      - name: Point vendor/typeshade at the compiler's main
+          persist-credentials: false
+      - name: Put the pin branch at the compiler's main
         id: bump
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          # An open pin pull request may already carry the fixes someone pushed to it, so a run
-          # builds on that branch and never rewrites it. With none open, it starts from main.
-          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[0].number')" ]; then
-            git fetch --quiet origin "$BRANCH"
-            git switch --quiet -C "$BRANCH" FETCH_HEAD
-            git submodule update --quiet vendor/typeshade
-            echo "open=true" >> "$GITHUB_OUTPUT"
-          else
-            git switch --quiet -C "$BRANCH"
-            echo "open=false" >> "$GITHUB_OUTPUT"
-          fi
-          base=$(git rev-parse origin/main:vendor/typeshade)
-          old=$(git -C vendor/typeshade rev-parse HEAD)
-          git -C vendor/typeshade fetch --quiet origin main
-          new=$(git -C vendor/typeshade rev-parse FETCH_HEAD)
-          if [ "$old" = "$new" ]; then
-            echo "The pin is the compiler's main ($old); nothing to do."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          git -C vendor/typeshade checkout --quiet "$new"
-          {
-            echo "changed=true"
-            echo "base=$base"
-            echo "new=$new"
-          } >> "$GITHUB_OUTPUT"
+          # A copy, because the script switches the work tree to another branch.
+          cp scripts/pin-compiler.sh "$RUNNER_TEMP/pin-compiler.sh"
+          bash "$RUNNER_TEMP/pin-compiler.sh" prepare
       # For the pinned compiler's scripts/downstream-impact.ts, which the body quotes.
       - uses: oven-sh/setup-bun@v2
         if: steps.bump.outputs.changed == 'true'
@@ -120,21 +108,45 @@ jobs:
       - name: Push the branch and open or refresh the pull request
         if: steps.bump.outputs.changed == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BRANCH: ${{ steps.bump.outputs.branch }}
           OLD: ${{ steps.bump.outputs.base }}
           NEW: ${{ steps.bump.outputs.new }}
           OPEN: ${{ steps.bump.outputs.open }}
+          PR: ${{ steps.bump.outputs.pr }}
+          LEASE: ${{ steps.bump.outputs.lease }}
+        run: BODY_FILE="$RUNNER_TEMP/body.md" bash "$RUNNER_TEMP/pin-compiler.sh" publish
+      - name: Run CI on the pin branch
+        if: steps.bump.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.bump.outputs.branch }}
+        run: gh workflow run ci.yml --ref "$BRANCH"
+
+  # A red scheduled run is easy to miss, so a failure also leaves one issue that says so. A run
+  # that already explained itself on the pull request (a merge conflict) opens none.
+  report:
+    needs: pin
+    if: always() && needs.pin.result != 'skipped' && needs.pin.result != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Open, update or close the failure issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESULT: ${{ needs.pin.result }}
+          REPORTED: ${{ needs.pin.outputs.reported }}
         run: |
-          git config user.name 'github-actions[bot]'
-          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          title="chore: bump vendor/typeshade from ${OLD:0:7} to ${NEW:0:7}"
-          git add vendor/typeshade
-          git commit --quiet -m "$title" -m "Moves the pin to $NEW, a specific SHA of typeshade/typeshade main, per docs/design.md §2."
-          if [ "$OPEN" = "true" ]; then
-            git push origin "$BRANCH"
-            gh pr edit "$BRANCH" --title "$title" --body-file "$RUNNER_TEMP/body.md"
-          else
-            # No open pull request: whatever the branch held was merged or dropped.
-            git push --force origin "$BRANCH"
-            gh pr create --head "$BRANCH" --base main --title "$title" --body-file "$RUNNER_TEMP/body.md"
+          if [ "$RESULT" = success ]; then
+            bash scripts/pin-compiler.sh report-success
+          elif [ "$REPORTED" != true ]; then
+            bash scripts/pin-compiler.sh report-failure
           fi
-          gh workflow run ci.yml --ref "$BRANCH"
