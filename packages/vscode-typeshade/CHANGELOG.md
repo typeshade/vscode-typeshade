@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
 
 ### Added
 
@@ -12,16 +12,27 @@
 - A constant at the top of a file or a static field can hold a function (compiler change 0214),
   and a constant can name the length of an array (0215). A new warning, `TS8082`, marks a write
   that no entry can see (0203).
+- A parameter takes a destructuring pattern: `function area({ a, b }: Size): f32`.
 
 ### Changed
 
-- The compiler is `typeshade` at `d5224fd`. A function you declare under the name of a
+- The compiler is `typeshade` at `21e4fac8`. Its full changes are in the
+  [compiler changelog](https://github.com/typeshade/typeshade/blob/21e4fac8394c450eddb4c8a0fb39c03393b9aaa6/CHANGELOG.md).
+- A function you declare under the name of a
   constructor, such as `f32`, now wins over it (compiler change 0206).
+- A declaration that takes the name of a built-in type, such as `interface vec3 { q: f32 }`, is
+  refused (0217). Give it another name.
+- Some code that ran with a wrong value is refused instead, such as a read of a field before a
+  mixin sets it.
 
 ### Fixed
 
 - The file that go to definition opens shows no errors of its own.
 - A project that holds only that file builds no TypeShade service.
+- The editor accepts an array whose length is computed from constants, such as
+  `new Array(LIMITS.a + LIMITS.b)`, as the compiler does. A class field takes its size from one too.
+- A private member called on a parameter (`o.#p()`) could keep the compiler running without an
+  end. It compiles now.
 
 ## 0.4.0
 
