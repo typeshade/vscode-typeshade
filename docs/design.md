@@ -516,8 +516,20 @@ instead of quoted, by `scripts/surface-diff.mjs`: the export count per subpath, 
 and every shape definition added, removed or changed. That keeps the decision above intact, not
 relaxed. The workflow proposes a specific SHA and never a branch, it never merges, and a person
 reads the surface diff, fixes on the branch whatever the new compiler breaks, updates §3's table
-if the mapping moved, and merges it. A run that finds the pull request open pushes on top of it
-and never force-pushes over the fixes on it. A pull request opened with `GITHUB_TOKEN` starts no
+if the mapping moved, and merges it.
+
+A run that finds the pull request open merges `main` into its branch, then moves the pin on top,
+and never rebases or force-pushes over the fixes on it. Without that merge the branch keeps the
+tree of the day it opened, and its CI fails after `main` changes how the compiler is built. A
+conflict in the pin is settled by the run, which writes the pin again. A conflict in any other
+file is written as one comment on the pull request and waits for a person. Any other failed run
+keeps one issue, "pin-compiler: the compiler pin is not moving", which the next good run closes.
+A branch with no open pull request starts again from `main`. A branch that holds a person's
+commits which no merged pull request took in is left as it is, and the run uses
+`pin/compiler-<sha>`. The git steps are `scripts/pin-compiler.sh`, tested against scratch
+repositories by `scripts/pin-compiler.test.ts`.
+
+A pull request opened with `GITHUB_TOKEN` starts no
 `pull_request` run, so the workflow dispatches `ci.yml` on the branch, which is why `ci.yml`
 takes `workflow_dispatch`; `ci.yml` only checks and publishes nothing from any ref. The
 repository needs one setting for the pull request step: Settings > Actions > General > "Allow
