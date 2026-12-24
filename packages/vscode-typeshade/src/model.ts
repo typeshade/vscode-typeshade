@@ -295,6 +295,8 @@ export class PreviewModel {
           overrides: [...result.overrides],
           vars: [...result.vars],
           enables: [...result.enables],
+          // The host symbols: without them a reflection listed nothing under `requires`.
+          ...(result.externs === undefined ? {} : { externs: result.externs }),
         };
     this.modules.set(uri, { version: document.version, reads, module });
     return module;
