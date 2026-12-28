@@ -217,6 +217,27 @@ export function fs(): f32 {
 
 /** A shader that reads a local before it is assigned: the compiler's `TS8075`, which the editor
  *  shows in the place of TypeScript's TS2454 (the compiler's change 0043). */
+/** A host function marked `@pure` (compiler change 0218, surface §79): a promise that the
+ *  compiler may share and drop its calls. It is a `declare function` with no body. */
+export const PURE = `"use typeshade"
+
+@pure declare function project(p: vec2, h: f32): vec4;
+
+@fragment
+export function fs(uv: location<0, vec2>): vec4 {
+  return project(uv, 1.)
+}
+`;
+
+/** The mark in the one wrong place a body makes: `TS8028`. */
+export const PURE_ON_BODY = `"use typeshade"
+
+@pure
+export function twice(x: f32): f32 {
+  return x * 2.
+}
+`;
+
 export const UNASSIGNED = `"use typeshade"
 
 @fragment
@@ -312,6 +333,8 @@ class Ray {
 declare const cam: uniform<Camera>
 declare const data: storage<array<f32>, "read_write">
 
+@pure declare function project(p: vec2, h: f32): vec4;
+
 @fragment
 export function fs(uv: location<0, vec2>): vec4 {
   const ray = new Ray()
@@ -348,6 +371,8 @@ export const PROJECT: Readonly<Record<string, string>> = {
   'uses-package.shade.ts': USES_PACKAGE,
   'references.shade.ts': REFERENCES,
   'unassigned.shade.ts': UNASSIGNED,
+  'pure.shade.ts': PURE,
+  'pure-on-body.shade.ts': PURE_ON_BODY,
   'colours.shade.ts': COLOURS,
   'plain-colours.ts': COLOURS_WITHOUT_DIRECTIVE,
   'node_modules/shade-lib/package.json': PACKAGE_JSON,
