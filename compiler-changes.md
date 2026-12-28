@@ -329,3 +329,8 @@ packages is a separate release; this record does not claim publication.
 - 0215: a constant names the length of an array: no code here, the pinned language service
   brings the hover. The skill left this repository with 0212: its text on arrays is work for
   `typeshade/typeshade`.
+- 0216: an expression of written numbers has one value on every target: no text to correct here.
+  The skill left this repository with 0212, and at `87313c7` its language reference already states
+  the new value: work done in `typeshade/typeshade`. The same search of this repository's fixtures,
+  tests and documents found no sentence that says a constant keeps its builtin call or rounds each
+  `f32` operation, and every test passes at the pin. Handled in #96.
