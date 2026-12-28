@@ -148,6 +148,11 @@ const readFromDisk = (uri: string): string | undefined => {
   }
 };
 
+/** The time limit of each test that compiles the examples. The largest example takes up to about
+ *  32 s on a CI runner, because it is compiled several times beside the other test files, so the
+ *  global `testTimeout` of 30 s is too short for it. This is about four times that time. */
+const CORPUS_TEST_TIME_LIMIT_MS = 120_000;
+
 describe("the preview's module is the one compile() builds", () => {
   // The model builds the module a reflection and a run read from the front end's result, and
   // built it with four of compile()'s fields: a reflection listed no override, a run could not
@@ -160,45 +165,53 @@ describe("the preview's module is the one compile() builds", () => {
     .filter((f) => f.endsWith('.shade.ts'))
     .sort();
 
-  it('reads a corpus with an override in it (the instrument)', () => {
-    expect(files.length).toBeGreaterThan(50);
-    const hasOverride = files.some((file) => {
-      const uri = new URL(file, EXAMPLES).toString();
-      const compiled = compile(readFromDisk(uri)!, { fileName: uri, readDocument: readFromDisk });
-      return compiled.module !== undefined && reflect(compiled.module).overrides.length > 0;
-    });
-    expect(hasOverride).toBe(true);
-  });
+  it(
+    'reads a corpus with an override in it (the instrument)',
+    () => {
+      expect(files.length).toBeGreaterThan(50);
+      const hasOverride = files.some((file) => {
+        const uri = new URL(file, EXAMPLES).toString();
+        const compiled = compile(readFromDisk(uri)!, { fileName: uri, readDocument: readFromDisk });
+        return compiled.module !== undefined && reflect(compiled.module).overrides.length > 0;
+      });
+      expect(hasOverride).toBe(true);
+    },
+    CORPUS_TEST_TIME_LIMIT_MS,
+  );
 
   for (const file of files) {
-    it(file, async () => {
-      // The corpus is a hundred compiles with nothing awaited between them. Yield first, so the
-      // runner can answer vitest's worker messages: a long unbroken run of synchronous tests
-      // starves them, and a slow machine then fails with "Timeout calling onTaskUpdate".
-      await new Promise<void>((resolve) => setImmediate(resolve));
-      const uri = new URL(file, EXAMPLES).toString();
-      const text = readFromDisk(uri)!;
-      const compiled = compile(text, { fileName: uri, readDocument: readFromDisk });
-      const preview = new PreviewModel({ readDocument: readFromDisk });
-      preview.setDocument(uri, text, 1);
-      if (compiled.diagnostics.some((d) => d.category === 'error')) {
-        expect(preview.module(uri)).toBeUndefined();
-        return;
-      }
-      expect(packModule(preview.module(uri)!)).toEqual(packModule(compiled.module!));
-      // The text tabs print the service's compiled output, which the compiler holds to
-      // compile()'s own text (its compiled-output-parity test); here, that the panel shows it.
-      // `inferred-returns` holds the same lines in another order there, and so it does here.
-      const wgsl = preview.output(uri, 'wgsl')?.text;
-      const lines = (text: string | undefined): string[] =>
-        (text ?? '')
-          .split('\n')
-          .filter((line) => line.trim() !== '')
-          .sort();
-      if (file.endsWith('/inferred-returns.shade.ts')) {
-        expect(lines(wgsl)).toEqual(lines(compiled.wgsl));
-      } else expect(wgsl).toBe(compiled.wgsl);
-    });
+    it(
+      file,
+      async () => {
+        // The corpus is a hundred compiles with nothing awaited between them. Yield first, so the
+        // runner can answer vitest's worker messages: a long unbroken run of synchronous tests
+        // starves them, and a slow machine then fails with "Timeout calling onTaskUpdate".
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        const uri = new URL(file, EXAMPLES).toString();
+        const text = readFromDisk(uri)!;
+        const compiled = compile(text, { fileName: uri, readDocument: readFromDisk });
+        const preview = new PreviewModel({ readDocument: readFromDisk });
+        preview.setDocument(uri, text, 1);
+        if (compiled.diagnostics.some((d) => d.category === 'error')) {
+          expect(preview.module(uri)).toBeUndefined();
+          return;
+        }
+        expect(packModule(preview.module(uri)!)).toEqual(packModule(compiled.module!));
+        // The text tabs print the service's compiled output, which the compiler holds to
+        // compile()'s own text (its compiled-output-parity test); here, that the panel shows it.
+        // `inferred-returns` holds the same lines in another order there, and so it does here.
+        const wgsl = preview.output(uri, 'wgsl')?.text;
+        const lines = (text: string | undefined): string[] =>
+          (text ?? '')
+            .split('\n')
+            .filter((line) => line.trim() !== '')
+            .sort();
+        if (file.endsWith('/inferred-returns.shade.ts')) {
+          expect(lines(wgsl)).toEqual(lines(compiled.wgsl));
+        } else expect(wgsl).toBe(compiled.wgsl);
+      },
+      CORPUS_TEST_TIME_LIMIT_MS,
+    );
   }
 });
 
