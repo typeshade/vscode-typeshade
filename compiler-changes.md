@@ -334,3 +334,25 @@ packages is a separate release; this record does not claim publication.
   the new value: work done in `typeshade/typeshade`. The same search of this repository's fixtures,
   tests and documents found no sentence that says a constant keeps its builtin call or rounds each
   `f32` operation, and every test passes at the pin. Handled in #96.
+- 0193: the determinism report gains host rows (`hostDeterminism`). No code here: nothing in this
+  repository reads a determinism report. The skill left this repository with 0212, and at `2727944`
+  its references/host.md does not name `hostDeterminism`: work for `typeshade/typeshade`.
+- 0217: in a module, a declared type name is the file's, also under a builtin type name. No code
+  here: the pinned language service brings it, and every test passes at the pin. At `2727944` a
+  search of the skill for "builtin type" and "wins over" found no sentence that says the old rule.
+- 0218: `@pure declare function`. No grammar in this repository lists the attributes: the
+  extension contributes no TextMate grammar, snippet or language configuration, and the plugin's
+  semantic classifications give `@pure` the type of `@vertex`. The pinned language service brings
+  the completion, the hover and `TS8028`, which the tsserver tests and the colour test of the
+  electron suite now cover.
+- 0221: a program compares two functions with `===`. A search of this repository's tests, fixtures
+  and documents for "comparing function values" found nothing. At `2727944` the skill still says
+  that `===` of two function values is `TS8002`, in references/language.md and in
+  references/diagnostics.md: work for `typeshade/typeshade`.
+- 0222: the warning `TS8083`. The skill left this repository with 0212, and at `2727944` it has the
+  `TS8083` row. No code here: the pinned language service brings the warning.
+- 0220, stages 1 and 2, and 0223: a production build of the Vite plugin ships less code and leaves
+  out unread GLSL. This repository does not use the Vite plugin. The preview and the Canvas compile
+  in the extension host and pass whole manifests from `packModule`, and the Canvas still leaves out
+  the CPU and WebGL2 tiers (`scripts/build.mjs`). `docs/design.md` gives the new size of the Canvas
+  bundle.
