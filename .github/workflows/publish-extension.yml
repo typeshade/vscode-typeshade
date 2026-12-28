@@ -30,9 +30,12 @@ name: publish-extension
 # upload; bump the version. A run whose packages differ from the ones on the release stops, so one
 # version cannot hold two builds.
 #
-# THE TOKENS reach each tool through the environment, never as an argument, so neither can land in
-# a log line: VSCE_PAT (Azure DevOps, Marketplace Manage) and OVSX_PAT (open-vsx.org). The
-# Marketplace goes first, because it is the one whose failure should stop the run (§7).
+# THE MARKETPLACE TAKES NO STORED TOKEN. `vsce publish --oidc` proves with GitHub's OIDC token that
+# this workflow of this repository runs, and the Marketplace answers with a credential that lives for
+# minutes. The publisher `typeshade` holds a trusted publishing policy that names the repository and
+# THIS FILE'S NAME, so renaming the file breaks the publish. OVSX_PAT (open-vsx.org) is a secret and
+# reaches its tool through the environment, never as an argument, so it cannot land in a log line.
+# The Marketplace goes first, because it is the one whose failure should stop the run (§7).
 
 on:
   push:
@@ -185,6 +188,8 @@ jobs:
       # To attach the published .vsix files to the tag's release, so a publish can be reproduced from
       # the exact bytes that went out.
       contents: write
+      # For the OIDC token that `vsce publish --oidc` exchanges with the Marketplace.
+      id-token: write
     steps:
       - uses: actions/setup-node@v5
         with:
@@ -231,9 +236,8 @@ jobs:
 
       - name: Publish to the Visual Studio Marketplace
         env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
           AGAIN: ${{ steps.attach.outputs.again }}
-        run: npx -y @vscode/vsce@4.0.0 publish $AGAIN --packagePath vsix/*.vsix
+        run: npx -y @vscode/vsce@4.0.0 publish --oidc $AGAIN --packagePath vsix/*.vsix
 
       # Open VSX takes an extension only into a namespace that exists, and the publisher id is
       # the namespace. The first release creates it with the same token; a later one finds it.

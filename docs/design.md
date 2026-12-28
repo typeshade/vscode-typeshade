@@ -1422,15 +1422,19 @@ electron and the web suites run against the staged bytes.
 `npx @vscode/vsce publish` and then to Open VSX with `npx ovsx publish`, creating the `typeshade`
 namespace there first when it does not exist yet, over the ten `.vsix`
 files it already built, so the two registries cannot end up carrying different bytes for one version.
-Each token reaches its tool through the environment, `VSCE_PAT` and `OVSX_PAT` read from
-`secrets`, never as a command-line argument, so neither can land in a log line. Open VSX second
+The Marketplace takes no stored token: `vsce publish --oidc` exchanges the GitHub OIDC token of the
+run (`id-token: write`) for a credential that lives for minutes. The publisher's trusted publishing
+policy names the repository and `publish-extension.yml`, so renaming that file breaks the publish.
+`OVSX_PAT` reaches `ovsx` through the environment, read from `secrets`, never as a command-line
+argument, so it cannot land in a log line. Open VSX second
 rather than first because the Marketplace is the one whose failure should stop the run.
 
 **The publishers and the tokens exist.** The owner has created the Marketplace publisher
 (display name TypeShade, id `typeshade`, website `https://typeshade.dev`, support
-`https://github.com/typeshade/vscode-typeshade/issues`) and added two repository secrets:
-`VSCE_PAT`, an Azure DevOps personal access token scoped to Marketplace Manage across all
-accessible organizations, and `OVSX_PAT`, an open-vsx.org access token.
+`https://github.com/typeshade/vscode-typeshade/issues`) and added the repository secret `OVSX_PAT`,
+an open-vsx.org access token. A second secret, `VSCE_PAT`, was an Azure DevOps personal access token.
+It expired, which stopped the publish of `0.4.0` on 2026-12-23, so `0.4.0` is on neither registry.
+Azure DevOps retires tokens of that kind on 2027-01-27, and nothing reads the secret any more.
 `packages/vscode-typeshade/package.json` already carries `"publisher": "typeshade"`, that same
 `homepage` and that same `bugs.url`, so PR 5 needs no manifest change to match what was
 registered.
@@ -1503,8 +1507,8 @@ the job upgrades npm before publishing rather than trusting the runner's bundled
 the filename, so the file is named once and left alone.
 
 **What the owner had to do once, and nobody else could.** Two of three are done, on
-2026-09-14: the Marketplace publisher with its `VSCE_PAT`, and the Open VSX decision with its
-`OVSX_PAT`. The third is only needed when the plugin publishes to npm, which is after PR 5: a
+2026-09-14: the Marketplace publisher, which now needs a trusted publishing policy in place of its
+`VSCE_PAT`, and the Open VSX decision with its `OVSX_PAT`. The third is only needed when the plugin publishes to npm, which is after PR 5: a
 token for the first release, then npm trusted publishing for `@typeshade/tsserver-plugin`,
 naming `typeshade/vscode-typeshade` and the workflow file. Trusted publishing is the better end
 state, since there is nothing to leak and nothing to rotate, but it cannot come first (§8,
@@ -1608,9 +1612,9 @@ here as a record of what was decided rather than a list of what is waiting, as a
 PR 3 raised, answered on 2026-09-24, and the web build's, answered on 2026-09-29 (items 7 to 9).
 One item, the fourth, is still open and is not needed until after PR 5.
 
-1. **The Marketplace publisher and the `VSCE_PAT` secret.** Publisher `typeshade`, display name
-   TypeShade, and the secret is set, so PR 5 can be run as well as written (§7).
-2. **Open VSX: yes.** `OVSX_PAT` is set beside `VSCE_PAT`, and one run publishes to both
+1. **The Marketplace publisher.** Publisher `typeshade`, display name TypeShade. It was set up with
+   the secret `VSCE_PAT`, which trusted publishing replaced in December 2026 (§7).
+2. **Open VSX: yes.** `OVSX_PAT` is set, and one run publishes to both
    registries over the same `.vsix` (§7).
 3. **The plugin's npm name is `@typeshade/tsserver-plugin`.** The owner holds the `@typeshade`
    npm organization (`@typeshade/core` is already reserved there), and the pattern is
