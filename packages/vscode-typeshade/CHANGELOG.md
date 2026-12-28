@@ -2,6 +2,9 @@
 
 ## 0.5.0
 
+0.4.0 reached neither the Marketplace nor Open VSX, so an update from 0.3.0 brings the changes of 0.4.0
+too. Read Changed of both if you have shader files.
+
 ### Added
 
 - Go to definition on a built-in name opens it in VS Code for the Web too, in a read-only file
