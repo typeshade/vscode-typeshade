@@ -13,6 +13,13 @@
 
 - In a file with an `import` or an `export`, a type that the file declares is the file's, also under
   a built-in type name such as `vec3` (compiler change 0217).
+- A constant, a variable or a parameter hides a function of its name, so a call of it is `TS8004`,
+  as TypeScript refuses it.
+
+### Fixed
+
+- Accepting an attribute completion after `@` writes one `@`. Before, `@` became `@@vertex`, and
+  after a typed prefix such as `@ver` no suggestion could be accepted.
 
 ## 0.5.1
 

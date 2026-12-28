@@ -135,6 +135,75 @@ export function registerPluginCases(test: Register): void {
       [],
     );
   });
+
+  test('accepting an attribute completion writes one @ (compiler #3347)', async () => {
+    // Accepted through the suggest widget, since the fault was in what VS Code writes: its word
+    // does not hold the `@`, so an item with no edit of its own wrote `@@name`, and after a typed
+    // prefix no item could be accepted. `|` marks the cursor.
+    const shader = (body: string): string => `"use typeshade";\n\n${body}\n`;
+    const main = 'export function main(): vec4 {\n  return vec4(1.);\n}';
+    const project = 'declare function project(p: vec3): vec4;';
+    await accepts(shader('class FsOut {\n  @|\n  color: vec4;\n}'), '@blend_src', (name) =>
+      shader(`class FsOut {\n  ${name}\n  color: vec4;\n}`),
+    );
+    await accepts(shader(`@ver|\n${main}`), '@vertex', (name) => shader(`${name}\n${main}`));
+    await accepts(shader(`@pur| ${project}`), '@pure', (name) => shader(`${name} ${project}`));
+    // A space parts the `@` from the cursor, so the item inserts the bare name.
+    await accepts(shader(`@ |\n${main}`), '@vertex', (name) =>
+      shader(`@ ${name.slice(1)}\n${main}`),
+    );
+  });
+}
+
+/**
+ * Opens the suggest widget at the `|` of `marked` and accepts one item after another until the
+ * text is `expected(wanted)`. Every item accepted on the way has to write exactly one `@`.
+ */
+async function accepts(
+  marked: string,
+  wanted: string,
+  expected: (name: string) => string,
+): Promise<void> {
+  const document = await open('attributes.shade.ts');
+  const editor = vscode.window.activeTextEditor;
+  assert.ok(editor, 'no editor');
+  const whole = (): vscode.Range =>
+    new vscode.Range(new vscode.Position(0, 0), document.positionAt(document.getText().length));
+  const source = marked.replace('|', '');
+  const seen: string[] = [];
+  const deadline = Date.now() + 90_000;
+  try {
+    for (let index = 0; index < 30 && Date.now() < deadline;) {
+      await editor.edit((edit) => edit.replace(whole(), source));
+      const at = document.positionAt(marked.indexOf('|'));
+      editor.selection = new vscode.Selection(at, at);
+      await vscode.commands.executeCommand('editor.action.triggerSuggest');
+      await delay(1_000);
+      for (let step = 0; step < index; step++) {
+        await vscode.commands.executeCommand('selectNextSuggestion');
+      }
+      await vscode.commands.executeCommand('acceptSelectedSuggestion');
+      await delay(250);
+      const text = document.getText();
+      await vscode.commands.executeCommand('hideSuggestWidget');
+      // Nothing was accepted: the server has not answered yet.
+      if (text === source) {
+        await delay(1_000);
+        continue;
+      }
+      if (text === expected(wanted)) return;
+      const name = /@ ?([a-z_0-9]+)/.exec(text)?.[1] ?? '';
+      assert.equal(text, expected(`@${name}`), `accepting an item wrote ${JSON.stringify(text)}`);
+      // The list wrapped round without the wanted item.
+      if (seen.includes(name)) break;
+      seen.push(name);
+      index++;
+    }
+    assert.fail(`${wanted} was not accepted at ${JSON.stringify(marked)}; got ${seen.join(', ')}`);
+  } finally {
+    await editor.edit((edit) => edit.replace(whole(), '"use typeshade";\n'));
+    await document.save();
+  }
 }
 
 /** Opens a fixture file in the test workspace and shows it. */

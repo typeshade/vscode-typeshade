@@ -277,6 +277,19 @@ describe('the plugin, in a real tsserver', () => {
     expect(bare).not.toContain('vertex_index');
   });
 
+  it('gives an attribute item an edit that starts at the typed @ (compiler #3347)', async () => {
+    // Without the edit an editor wrote `@@pure`: its word does not hold the `@`. The span the
+    // plugin sends replaces the `@` with the whole name.
+    server.open('pure.shade.ts');
+    const body = await server.request<{
+      entries?: { name: string; insertText?: string; replacementSpan?: unknown }[];
+    }>('completionInfo', { file: server.file('pure.shade.ts'), ...Harness.at(2, 1) });
+    expect(body?.entries?.find((entry) => entry.name === '@pure')).toMatchObject({
+      insertText: '@pure',
+      replacementSpan: { start: Harness.at(2, 0), end: Harness.at(2, 5) },
+    });
+  });
+
   it('offers, explains and checks @pure on a declared host function (compiler 0218)', async () => {
     server.open('pure.shade.ts');
     const file = server.file('pure.shade.ts');
