@@ -170,12 +170,16 @@ async function accepts(
   const whole = (): vscode.Range =>
     new vscode.Range(new vscode.Position(0, 0), document.positionAt(document.getText().length));
   const source = marked.replace('|', '');
+  // The file's line ends are the checkout's (CRLF on Windows), so the cursor is a line and a
+  // column, and the text is read with `\n`.
+  const before = marked.slice(0, marked.indexOf('|')).split('\n');
+  const at = new vscode.Position(before.length - 1, before[before.length - 1].length);
+  const read = (): string => document.getText().replaceAll('\r\n', '\n');
   const seen: string[] = [];
   const deadline = Date.now() + 90_000;
   try {
     for (let index = 0; index < 30 && Date.now() < deadline;) {
       await editor.edit((edit) => edit.replace(whole(), source));
-      const at = document.positionAt(marked.indexOf('|'));
       editor.selection = new vscode.Selection(at, at);
       await vscode.commands.executeCommand('editor.action.triggerSuggest');
       await delay(1_000);
@@ -184,7 +188,7 @@ async function accepts(
       }
       await vscode.commands.executeCommand('acceptSelectedSuggestion');
       await delay(250);
-      const text = document.getText();
+      const text = read();
       await vscode.commands.executeCommand('hideSuggestWidget');
       // Nothing was accepted: the server has not answered yet.
       if (text === source) {
