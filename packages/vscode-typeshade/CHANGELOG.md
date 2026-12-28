@@ -1,9 +1,9 @@
 # Changelog
 
-## 0.5.0
+## 0.5.1
 
-0.4.0 reached neither the Marketplace nor Open VSX, so an update from 0.3.0 brings the changes of 0.4.0
-too. Read Changed of both if you have shader files.
+0.4.0 and 0.5.0 reached neither the Marketplace nor Open VSX, so an update from 0.3.0 brings the changes
+of 0.4.0 too. Read Changed of both if you have shader files.
 
 ### Added
 
@@ -19,12 +19,14 @@ too. Read Changed of both if you have shader files.
 
 ### Changed
 
-- The compiler is `typeshade` at `21e4fac8`. Its full changes are in the
-  [compiler changelog](https://github.com/typeshade/typeshade/blob/21e4fac8394c450eddb4c8a0fb39c03393b9aaa6/CHANGELOG.md).
+- The compiler is `typeshade` at `87313c7d`. Its full changes are in the
+  [compiler changelog](https://github.com/typeshade/typeshade/blob/87313c7dc6e99810cb380b15050d5b869e8d836b/CHANGELOG.md).
 - A function you declare under the name of a
   constructor, such as `f32`, now wins over it (compiler change 0206).
 - A declaration that takes the name of a built-in type, such as `interface vec3 { q: f32 }`, is
   refused (0217). Give it another name.
+- An expression of written numbers has the value that TypeScript gives, on every target (0216).
+  `floor(0.7 / 0.1)` is 6 everywhere, where a function gave 7.
 - Some code that ran with a wrong value is refused instead, such as a read of a field before a
   mixin sets it.
 

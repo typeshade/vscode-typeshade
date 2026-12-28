@@ -237,7 +237,8 @@ jobs:
       - name: Publish to the Visual Studio Marketplace
         env:
           AGAIN: ${{ steps.attach.outputs.again }}
-        run: npx -y @vscode/vsce@4.0.0 publish --oidc $AGAIN --packagePath vsix/*.vsix
+        # 4.0.0 sends no api-version, so the Marketplace answers 400 (microsoft/vscode-vsce#1349).
+        run: npx -y @vscode/vsce@4.1.1 publish --oidc $AGAIN --packagePath vsix/*.vsix
 
       # Open VSX takes an extension only into a namespace that exists, and the publisher id is
       # the namespace. The first release creates it with the same token; a later one finds it.
