@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- A declared host function can be marked `@pure` (compiler change 0218). Completion after the `@`
+  above a `declare function` offers it, and hover says what it promises.
+- A program can compare two functions with `===` and `!==` (compiler change 0221).
+- A new warning, `TS8083`, marks a read of an optional value that a call may have cleared (0222).
+
+### Changed
+
+- In a file with an `import` or an `export`, a type that the file declares is the file's, also under
+  a built-in type name such as `vec3` (compiler change 0217).
+
 ## 0.5.1
 
 0.4.0 and 0.5.0 reached neither the Marketplace nor Open VSX, so an update from 0.3.0 brings the changes

@@ -14,6 +14,8 @@ class Ray {
 declare const cam: uniform<Camera>
 declare const data: storage<array<f32>, "read_write">
 
+@pure declare function project(p: vec2, h: f32): vec4;
+
 @fragment
 export function fs(uv: location<0, vec2>): vec4 {
   const ray = new Ray()

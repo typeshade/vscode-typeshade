@@ -163,6 +163,7 @@ test('colours an attribute and a resource the same wherever each is written', as
     [
       at('@', 'fragment'),
       at('@', 'compute'),
+      at('@', 'pure'),
       at('const ', 'cam'),
       at('return ', 'cam'),
       at('const ', 'data'),
@@ -174,6 +175,7 @@ test('colours an attribute and a resource the same wherever each is written', as
       at('t: ', 'f32'),
     ],
     [
+      'function',
       'function',
       'function',
       'variable.declaration.readonly',

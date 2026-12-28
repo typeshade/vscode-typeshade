@@ -12,6 +12,7 @@ import {
   HOST_IMPORT_PROJECT,
   INFERRED_PROJECT,
   PROJECT,
+  PURE,
   REFERENCES,
   SUBGROUP,
 } from './fixtures.js';
@@ -276,6 +277,39 @@ describe('the plugin, in a real tsserver', () => {
     expect(bare).not.toContain('vertex_index');
   });
 
+  it('offers, explains and checks @pure on a declared host function (compiler 0218)', async () => {
+    server.open('pure.shade.ts');
+    const file = server.file('pure.shade.ts');
+    // Right after the `@` of `@pure declare function`: `pure` is offered above a function with
+    // no body only, beside the attributes an entry takes.
+    const at = Harness.at(2, 1);
+    expect(await server.completions('pure.shade.ts', at)).toContain('@pure');
+    const details = await server.request<{ documentation?: { text: string }[] }[]>(
+      'completionEntryDetails',
+      { file, ...at, entryNames: ['@pure'] },
+    );
+    const promise = 'It promises that the function writes nothing';
+    expect(details?.[0]?.documentation?.[0]?.text).toContain(promise);
+
+    const attribute = await server.request<{ displayString?: string; documentation?: string }>(
+      'quickinfo',
+      { file, ...find(PURE, 2, 'pure') },
+    );
+    expect(attribute?.displayString).toBe('@pure');
+    expect(attribute?.documentation ?? '').toContain(promise);
+    const declared = await server.request<{ documentation?: string }>('quickinfo', {
+      file,
+      ...find(PURE, 2, 'project'),
+    });
+    expect(declared?.documentation ?? '').toContain('marked "@pure"');
+
+    expect(all(await server.diagnostics('pure.shade.ts'))).toEqual([]);
+    server.open('pure-on-body.shade.ts');
+    const onBody = all(await server.diagnostics('pure-on-body.shade.ts'));
+    expect(summarize(onBody)).toEqual(['8028/typeshade@3']);
+    expect(onBody[0]?.text).toContain('it marks a `declare function`');
+  });
+
   it('answers references from the TypeShade program, across files', async () => {
     // tsserver calls `findReferences`, never `getReferencesAtPosition`, so a decoration that
     // overrode only the latter would leave this answered by the project's program. A
@@ -336,6 +370,7 @@ describe('the plugin, in a real tsserver', () => {
     const type = 5;
     expect(at('@', 'fragment')).toEqual([fn, 0]);
     expect(at('@', 'compute')).toEqual([fn, 0]);
+    expect(at('@', 'pure')).toEqual([fn, 0]);
     expect(at('const ', 'cam')).toEqual([variable, 0b1001]);
     expect(at('return ', 'cam')).toEqual([variable, 0b1000]);
     expect(at('const ', 'data')).toEqual([variable, 0b1001]);
