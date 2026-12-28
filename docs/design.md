@@ -1434,6 +1434,7 @@ rather than first because the Marketplace is the one whose failure should stop t
 `https://github.com/typeshade/vscode-typeshade/issues`) and added the repository secret `OVSX_PAT`,
 an open-vsx.org access token. A second secret, `VSCE_PAT`, was an Azure DevOps personal access token.
 It expired, which stopped the publish of `0.4.0` on 2026-12-23, so `0.4.0` is on neither registry.
+`0.5.0` is on neither too: `vsce` 4.0.0 could not exchange the OIDC token, and 4.1.1 can.
 Azure DevOps retires tokens of that kind on 2027-01-27, and nothing reads the secret any more.
 `packages/vscode-typeshade/package.json` already carries `"publisher": "typeshade"`, that same
 `homepage` and that same `bugs.url`, so PR 5 needs no manifest change to match what was
