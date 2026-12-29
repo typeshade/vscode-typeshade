@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.6.0
 
 ### Added
 
@@ -11,10 +11,13 @@
 
 ### Changed
 
+- The compiler is `typeshade` at `73933830`. Its full changes are in the
+  [compiler changelog](https://github.com/typeshade/typeshade/blob/73933830ec56be1f8f790b8402872f225764d5b1/CHANGELOG.md).
 - In a file with an `import` or an `export`, a type that the file declares is the file's, also under
   a built-in type name such as `vec3` (compiler change 0217).
 - A constant, a variable or a parameter hides a function of its name, so a call of it is `TS8004`,
   as TypeScript refuses it.
+- A struct that holds itself through a union is `TS8010`.
 
 ### Fixed
 
